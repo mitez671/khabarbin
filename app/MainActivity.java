@@ -31,6 +31,8 @@ public final class MainActivity extends Activity {
     private static final int SAVE = 31;
     private static final int MAX_PHOTO = 40_000_000;
     private static final int MAX_FETCH_BYTES = 3_000_000;
+    private static final int MAX_LOGO_BYTES = 128 * 1024;
+    private static final Pattern LOGO_PATH = Pattern.compile("/logos/([a-z0-9][a-z0-9.-]{1,125}[a-z0-9])\\.png");
     private static final long BATCH_DEADLINE_MS = 32_000L;
     private static final long PRUNE_INTERVAL_MS = 3_600_000L;
     private static final long PRUNE_AGE_MS = 172_800_000L;
@@ -47,6 +49,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService netPool = Executors.newFixedThreadPool(8);
     private final ConcurrentHashMap<String, String> pendingResponses = new ConcurrentHashMap<>();
     private final Object cacheLock = new Object();
+    private final Object logoLock = new Object();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ArrayDeque<HiddenJob> hiddenQueue = new ArrayDeque<>();
 
@@ -59,6 +62,7 @@ public final class MainActivity extends Activity {
 
     private File image;
     private File newsCacheDir;
+    private File logoDir;
     private volatile boolean closed;
     private boolean loading;
 
@@ -80,6 +84,7 @@ public final class MainActivity extends Activity {
         if (state != null && state.getString("photo") != null) {
             image = new File(getCacheDir(), state.getString("photo"));
         }
+        logoDir = new File(getFilesDir(), "publisher_logos");
         newsCacheDir = new File(getCacheDir(), "news_cache");
         if (!newsCacheDir.exists()) newsCacheDir.mkdirs();
 
@@ -114,6 +119,12 @@ public final class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (!ASSETS.equals(u.getHost())) return null;
+                String path = u.getPath();
+                Matcher logo = LOGO_PATH.matcher(path == null ? "" : path);
+                if (logo.matches()) {
+                    WebResourceResponse result = publisherLogo(logo.group(1));
+                    if (result != null) return result;
+                }
                 String name = u.getLastPathSegment();
                 if (name != null && ("/" + name).equals(u.getPath()) && name.matches("[a-z0-9_]+\\.(html|css|js|jpg|tsv)")) {
                     String mime = name.endsWith(".js") ? "application/javascript"
@@ -132,6 +143,91 @@ public final class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         web.loadUrl("https://" + ASSETS + "/index.html");
+    }
+
+    private static String logoType(byte[] bytes) {
+        if (bytes.length < 12) return null;
+        if ((bytes[0] & 255) == 137 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G') return "image/png";
+        if (bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 1 && bytes[3] == 0) return "image/x-icon";
+        if ((bytes[0] & 255) == 255 && (bytes[1] & 255) == 216 && (bytes[2] & 255) == 255) return "image/jpeg";
+        if (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' &&
+            bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') return "image/webp";
+        return null;
+    }
+
+    private static byte[] downloadLogo(String domain) {
+        String url = "https://" + domain + "/favicon.ico";
+        List<String> allowed = Collections.singletonList(domain);
+        for (int hop = 0; hop < 3 && onPublisher(url, allowed); hop++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URI(url).toURL().openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(2000);
+                conn.setReadTimeout(2000);
+                int status = conn.getResponseCode();
+                if (status >= 300 && status < 400) {
+                    String target = conn.getHeaderField("Location");
+                    if (target == null) return null;
+                    url = resolveHttps(target, url);
+                    continue;
+                }
+                if (status != 200) return null;
+                ByteArrayOutputStream data = new ByteArrayOutputStream();
+                try (InputStream input = conn.getInputStream()) {
+                    copy(input, data, MAX_LOGO_BYTES);
+                }
+                byte[] bytes = data.toByteArray();
+                return logoType(bytes) == null ? null : bytes;
+            } catch (Exception ignored) {
+                return null;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return null;
+    }
+
+    private WebResourceResponse publisherLogo(String domain) {
+        synchronized (logoLock) {
+            File cached = new File(logoDir, domain + ".icon");
+            try {
+                byte[] bytes;
+                if (cached.isFile()) {
+                    if (cached.length() == 0) {
+                        if (System.currentTimeMillis() - cached.lastModified() < 86_400_000L) return null;
+                        cached.delete();
+                    } else {
+                        ByteArrayOutputStream data = new ByteArrayOutputStream();
+                        try (InputStream input = new FileInputStream(cached)) {
+                            copy(input, data, MAX_LOGO_BYTES);
+                        }
+                        bytes = data.toByteArray();
+                        if (logoType(bytes) != null) return logoResponse(bytes);
+                        cached.delete();
+                    }
+                }
+                bytes = downloadLogo(domain);
+                if (logoDir.isDirectory() || logoDir.mkdirs()) {
+                    android.util.AtomicFile file = new android.util.AtomicFile(cached);
+                    FileOutputStream output = file.startWrite();
+                    try {
+                        if (bytes != null) output.write(bytes);
+                        file.finishWrite(output);
+                    } catch (IOException error) {
+                        file.failWrite(output);
+                    }
+                }
+                if (bytes != null) return logoResponse(bytes);
+            } catch (IOException ignored) {}
+            return null;
+        }
+    }
+
+    private static WebResourceResponse logoResponse(byte[] bytes) {
+        return new WebResourceResponse(logoType(bytes), null, 200, "OK",
+            Collections.singletonMap("Cache-Control", "public, max-age=31536000, immutable"),
+            new ByteArrayInputStream(bytes));
     }
 
     private WebView createHiddenWebView() {
@@ -202,7 +298,7 @@ public final class MainActivity extends Activity {
             if (closed || token != hiddenToken || activeHiddenJob != next) return;
             finishHiddenJob(next, "{\"ok\":false,\"error\":\"زمان بارگذاری صفحه به پایان رسید.\"}");
         };
-        mainHandler.postDelayed(hiddenTimeoutTask, HIDDEN_TIMEOUT_MS);
+        mainHandler.postDelayed(hiddenTimeoutTask, "site".equals(next.mode) ? 8500L : HIDDEN_TIMEOUT_MS);
         hiddenWeb.stopLoading();
         hiddenWeb.loadUrl(translateUrl);
     }

@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const number=new Intl.NumberFormat("fa-IR");
 const dates=new Intl.DateTimeFormat("fa-IR",{year:"numeric",month:"short",day:"numeric",timeZone:"Asia/Tehran"});
 let topic="science", panel="", epoch=0, gallery=null, before=0, panelBack=null;
-let next=null, busy=false, loadingMore=false;
+let busy=false, feedPager=null;
 const cache=new Map(), favoriteCache=new Map();
 const backend=new window.KhabarbinBackend(catalog);
 const isDemo=()=>localStorage.getItem("mode")==="demo"||!window.NativeNews;
@@ -12,19 +12,19 @@ function node(tag,text="",cls=""){
  const n=document.createElement(tag); n.textContent=text;if(cls)n.className=cls;return n;
 }
 function btn(text,fn,cls=""){const b=node("button",text,cls);b.type="button";b.onclick=fn;return b;}
-async function api(path){
- const u=new URL(path,"https://local.khabarbin");
- const category=u.searchParams.get("category")||"";
- const fresh=u.searchParams.get("refresh")==="1";
- if(u.pathname==="/api/story"){
-  return backend.story(category,u.searchParams.get("id")||"");
+const sources=new Map();
+for(const group of Object.values(catalog)){
+ for(const source of group.sources){
+  if(source.feed||!sources.has(source.domain))sources.set(source.domain,source);
  }
- if(u.pathname==="/api/headlines"){
-  const offset=parseInt(u.searchParams.get("offset")||"0",10)||0;
-  return backend.headlines(category,fresh,offset);
- }
- throw new Error("مسیر درخواست معتبر نیست.");
 }
+function storyLink(text,open,cls){
+ const link=node("a",text,cls);
+ link.href="#story";
+ link.onclick=event=>{event.preventDefault();open();};
+ return link;
+}
+
 function showPanel(kind,back=()=>showPanel("")){
  if(gallery)closeGallery();
  const returning=panel&&!kind;
@@ -34,8 +34,17 @@ function showPanel(kind,back=()=>showPanel("")){
  for(const [id,current] of [["feedlink",!kind],["favorites",kind==="tags"],["directory",kind==="directory"]]){
   if(current)$(id).setAttribute("aria-current","page");else $(id).removeAttribute("aria-current");
  }
- if(kind){$("panel").append(btn("→ بازگشت",back,"panel-back"));window.scrollTo(0,0);}
+ if(kind)window.scrollTo(0,0);
  else if(returning){window.scrollTo(0,before);queueCardPhotos($("cards").children);}
+}
+function restoreCurrentView(){
+ if(!panel)return ()=>showPanel("");
+ const kind=panel,back=panelBack,scroll=window.scrollY,content=[...$("panel").childNodes];
+ return ()=>{
+  showPanel(kind,back);$("panel").append(...content);
+  window.scrollTo(0,scroll);
+  queueCardPhotos($("panel").querySelectorAll(".card"));
+ };
 }
 window.backNews=()=>{
  if(gallery){closeGallery();return true;}if(panelBack){panelBack();return true;}return false;
@@ -87,14 +96,15 @@ function resetPhotoQueue(){
  photoQueue=Promise.resolve();
 }
 
-function placeholderPhoto(card,item,category){
- const frame=node("div","","feed-photo");
+function placeholderPhoto(card,item,open){
+ const frame=storyLink("",open,"feed-photo");
+ frame.setAttribute("aria-label",item.title);
  const placeholder=node("span","","feed-photo-placeholder");
  placeholder.append(node("span","◫","feed-photo-icon"),node("span","عکس خبر"));
  placeholder.firstChild.setAttribute("aria-hidden","true");
  frame.append(placeholder);
  card.append(frame);
- photoJobs.set(card,{frame,placeholder,item,category,done:false,signal:null});
+ photoJobs.set(card,{frame,placeholder,item,done:false,signal:null});
 }
 
 function loadQueuedPhoto(url,signal){
@@ -129,8 +139,7 @@ function loadQueuedPhoto(url,signal){
 }
 
 function waitForCover(job,signal){
- const ids=[job.item.id].filter(Boolean);
- if(!job.category||!ids.length||signal.aborted)return Promise.resolve([]);
+ if(signal.aborted||!job.item.url)return Promise.resolve([]);
  return new Promise(resolve=>{
   const finish=photos=>{
    clearTimeout(timer);
@@ -140,7 +149,7 @@ function waitForCover(job,signal){
   const cancel=()=>finish([]);
   const timer=setTimeout(cancel,3600);
   signal.addEventListener("abort",cancel,{once:true});
-  backend.coverPhotos(job.category,ids).then(finish,cancel);
+  backend.articlePhotos(job.item).then(finish,cancel);
  });
 }
 
@@ -160,13 +169,8 @@ async function replaceQueuedPhoto(job,signal){
   job.placeholder.lastChild.textContent="تصویر در دسترس نیست";
   return;
  }
- const galleryUrls=[...new Set([url,...declared])];
- const credits=galleryUrls.map(src=>(job.item.credit||[])[declared.indexOf(src)]||"");
- const button=btn("",()=>displayGallery(galleryUrls,credits,0),"cover");
- button.setAttribute("aria-label","باز کردن عکس‌های خبر");
- button.append(loaded);
- if(galleryUrls.length>1)button.append(node("b",number.format(galleryUrls.length)+" عکس"));
- job.frame.replaceChildren(button);
+ job.frame.replaceChildren(loaded);
+ if(declared.length>1)job.frame.append(node("b",number.format(declared.length)+" عکس"));
 }
 
 function queueCardPhotos(cards){
@@ -189,9 +193,48 @@ function queueCardPhotos(cards){
  }).catch(()=>{});
 }
 
-function meta(item){
+const logoStates=new Map();
+let logoQueue=Promise.resolve();
+const logoObserver=new IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(!entry.isIntersecting)continue;
+  const avatar=entry.target;
+  logoObserver.unobserve(avatar);
+  const domain=avatar.dataset.domain;
+  if(!logoStates.has(domain)){
+   const address="/logos/"+domain+".png";
+   const load=()=>new Promise(resolve=>{
+    const icon=node("img");
+    icon.onload=()=>resolve(address);icon.onerror=()=>resolve("");
+    icon.src=address;
+   });
+   const idle=()=>new Promise(resolve=>{
+    if(window.requestIdleCallback)requestIdleCallback(resolve,{timeout:1000});
+    else setTimeout(resolve,200);
+   });
+   const pending=logoQueue.then(()=>photoQueue).then(idle).then(load);
+   logoStates.set(domain,pending);logoQueue=pending.catch(()=>{});
+  }
+  logoStates.get(domain).then(address=>{
+   if(!address)return;
+   const icon=node("img");icon.alt="";icon.src=address;
+   avatar.replaceChildren(icon);
+  });
+ }
+});
+
+function meta(item,linkSource=true){
  const row=node("div","","meta"), name=item.source;
- if(name)row.append(node("span",name.charAt(0),"avatar"),node("bdi",name));
+ const source=sources.get(item.domain);
+ if(name){
+  const group=source&&linkSource?btn("",()=>openSite(source),"publisher"):node("span","","publisher");
+  const avatar=node("span",name.charAt(0),"avatar");
+  avatar.setAttribute("aria-hidden","true");
+  if(source&&window.NativeNews){
+   avatar.dataset.domain=source.domain;logoObserver.observe(avatar);
+  }
+  group.append(avatar,node("bdi",name));row.append(group);
+ }
  const stamp=new Date(item.published);
  if(item.published&&!Number.isNaN(stamp.valueOf()))row.append(node("time",dates.format(stamp)));return row;
 }
@@ -281,65 +324,100 @@ function renderStoryView(article,item,loaderFn){
  if(item.url&&!item.originalTitle)void fillOriginals([[original,item]]);
 }
 function openStory(category,item){
- const back=panel==="tags"?()=>openFavorites():undefined;
- showPanel("story",back);
- const article=node("article","","detail");
- $("panel").append(article);
- renderStoryView(article,item,isDemo()?null:()=>api("/api/story?category="+category+"&id="+item.id));
+ openDetail(item,isDemo()?null:()=>backend.story(category,item.id));
 }
-function openUrlStory(item,source){
- showPanel("story",()=>openSite(source));
+function openDetail(item,load){
+ showPanel("story",restoreCurrentView());
  const article=node("article","","detail");
  $("panel").append(article);
- renderStoryView(article,item,()=>backend.openUrlStory(item.url,item.title,item.source,item.photos));
+ renderStoryView(article,item,load);
 }
 function openSite(source){
- showPanel("site",directory);
+ showPanel("site",restoreCurrentView());
  const title=node("h1",source.name||source.domain), list=node("div","","post-list");
+ const end=node("div","","pagination"),status=node("p","","notice");
+ status.setAttribute("role","status");
  list.id="site-cards";
- $("panel").append(title,list);
- const load=()=>{
-  list.replaceChildren(node("p","در حال باز کردن مخفی "+source.domain+" و ترجمهٔ فارسی تیترها…","notice"));
-  backend.browseSite(source.domain,source.name).then(res=>{
-   if(!list.isConnected)return;
-   const originals=[];
-   const cards=res.items.map(item=>{
-    const post=card(item,null,()=>openUrlStory(item,source));
-    originals.push([post.querySelector(".original-title"),item]);
-    return post;
+ $("panel").append(title,list,end);
+ const load=async()=>{
+  status.textContent="در حال دریافت و ترجمهٔ خبرهای ناشر…";
+  end.replaceChildren(status);
+  try{
+   const samples=Object.values(archive).filter(item=>item.domain===source.domain);
+   if(isDemo()&&samples.length){
+    appendCards(list,samples,sample=>card(sample,null,()=>openDetail(sample,null),false));
+    end.replaceChildren();return;
+   }
+   const items=await backend.browseSite(source);
+   const more=pager(end,offset=>backend.pageCards(items,offset),result=>{
+    const cards=appendCards(list,result.items,item=>card(item,null,()=>openDetail(item,()=>backend.openUrlStory(item)),false));
+    void fillOriginals(cards.map((post,i)=>[post.querySelector(".original-title"),result.items[i]]));
    });
-   list.replaceChildren(...cards);
-   queueCardPhotos(cards);
-   void fillOriginals(originals);
-  }).catch(e=>{if(list.isConnected)list.replaceChildren(node("p",e.message,"notice"),btn("تلاش دوباره",load));});
+   more.start();
+  }catch(e){status.textContent=e.message;end.append(btn("تلاش دوباره",load));}
  };
- load();
+ void load();
 }
-function card(item,category,open=()=>openStory(category,item)){
- const post=node("article","","card");post.dataset.id=item.id||"";post.append(meta(item));
- placeholderPhoto(post,item,category);
- const content=node("div","","inner");content.append(node("h2",item.title),originalLine(item),btn("ادامهٔ خبر ←",open,"action"));
+
+function card(item,category,open=()=>openStory(category,item),linkSource=true){
+ const post=node("article","","card");post.dataset.id=item.id||"";post.append(meta(item,linkSource));
+ placeholderPhoto(post,item,open);
+ const content=node("div","","inner"),title=node("h2");
+ title.append(storyLink(item.title,open,"headline-link"));
+ content.append(title,originalLine(item));
  post.append(content);return post;
 }
-function modePath(category){return "/api/headlines?category="+category;}
-function pagination(){
- $("more").replaceChildren();if(next===null)return;
- const b=btn(loadingMore?"در حال دریافت…":"خبرهای بیشتر",more);b.disabled=loadingMore;$("more").append(b);
+
+function appendCards(list,items,makeCard){
+ const cards=items.map(makeCard);
+ list.append(...cards);
+ if(list.isConnected&&!list.closest("[hidden]"))queueCardPhotos(cards);
+ return cards;
 }
-async function more(){
- if(panel||next===null||busy||loadingMore)return;
- const seq=epoch, category=topic;loadingMore=true;pagination();
- try{
-  const result=await api(modePath(category)+"&offset="+next);
-  if(seq!==epoch)return;
-  const seen=new Set([...$("cards").children].map(n=>n.dataset.id));
-  const fresh=[];
-  for(const item of result.items)if(!seen.has(item.id)){fresh.push(card(item,category));seen.add(item.id);}
-  $("cards").append(...fresh);
-  if(!panel)queueCardPhotos(fresh);
-  next=result.next??null;
- }catch(e){if(seq===epoch){loadingMore=false;pagination();$("more").append(node("p",e.message,"notice"));}return;}
- if(seq===epoch){loadingMore=false;pagination();}
+
+const paginationObserver=new IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(entry.isIntersecting)pagers.get(entry.target)?.load();
+ }
+},{rootMargin:"0px 0px 120px"});
+const pagers=new WeakMap();
+
+function pager(end,fetchPage,render,isCurrent=()=>true){
+ let offset=0, busy=false;
+ const sentinel=node("div","","page-sentinel"), feedback=node("div","","page-feedback");
+ feedback.setAttribute("role","status");
+ const ready=()=>{
+  feedback.replaceChildren();
+  if(offset===null){paginationObserver.unobserve(sentinel);return;}
+  requestAnimationFrame(()=>{
+   if(isCurrent())paginationObserver.observe(sentinel);
+  });
+ };
+ const load=async()=>{
+  if(!isCurrent()||busy||offset===null)return;
+  paginationObserver.unobserve(sentinel);
+  busy=true;feedback.replaceChildren(node("p","در حال دریافت و ترجمهٔ خبرها…","notice"));
+  try{
+   const result=await fetchPage(offset);
+   if(!isCurrent())return;
+   render(result);
+   offset=result.next;
+   ready();
+  }catch(e){
+   if(isCurrent()){
+    feedback.replaceChildren(node("p",e.message,"notice"),btn("تلاش دوباره",load));
+   }
+  }finally{busy=false;}
+ };
+ pagers.set(sentinel,{load});
+ return {
+  start(result){
+   end.replaceChildren(feedback,sentinel);
+   if(result){offset=result.next;ready();}
+   else void load();
+  },
+  stop(){paginationObserver.unobserve(sentinel);}
+ };
 }
 async function refresh(force=false){
  if(force&&busy)return;
@@ -347,7 +425,8 @@ async function refresh(force=false){
  if(!panel)resetPhotoQueue();
  $("topic-title").textContent=catalog[category].label;
  for(const b of $("topics").children)b.setAttribute("aria-pressed",b.dataset.id===category);
- next=null;loadingMore=false;pagination();busy=force;$("refresh").disabled=force;$("pull").hidden=!force;
+ if(feedPager)feedPager.stop();
+ $("more").replaceChildren();busy=force;$("refresh").disabled=force;$("pull").hidden=!force;
  if(force)$("pull").textContent=demo?"آرشیو تازه شد":"در حال دریافت و ترجمهٔ خبرها…";
  try{
   if(demo){
@@ -357,18 +436,21 @@ async function refresh(force=false){
    if(!panel)queueCardPhotos(cards);
    return;
   }
-  const path=modePath(category),engineKey=backend.translator.activeEngine(),cacheKey=engineKey+":"+path,cached=cache.get(cacheKey);
+  const cacheKey=backend.translator.activeEngine()+":"+category,cached=cache.get(cacheKey);
   const valid=cached&&Date.now()-cached.time<480000;
   if(!force&&!valid)feed.replaceChildren(node("p","در حال دریافت و ترجمهٔ خبرها…","notice"));
-  const result=!force&&valid?cached.result:await api(path+(force?"&refresh=1":""));
+  const result=!force&&valid?cached.result:await backend.headlines(category,force);
   if(seq!==epoch)return;
   const cards=result.items.map(item=>card(item,category));
   if(!panel)resetPhotoQueue();
   cache.set(cacheKey,{time:Date.now(),result});
   feed.replaceChildren(...cards);
   if(!panel)queueCardPhotos(cards);
-  if(result.notice)feed.append(node("p",result.notice,"notice"));
-  next=result.next??null;pagination();
+  if(!cards.length)feed.append(node("p","فعلاً خبری در دسترس نیست.","notice"));
+  feedPager=pager($("more"),offset=>backend.headlines(category,false,offset),page=>{
+   appendCards(feed,page.items,item=>card(item,category));
+  },()=>seq===epoch);
+  feedPager.start(result);
  }catch(e){if(seq===epoch){
   const n=node("p",e.message,"notice");
   if(force&&feed.querySelector(".card")){
@@ -422,66 +504,51 @@ function openFavorites(force=false){
   const chip=btn(text,()=>{selectedTag=value;openFavorites();},"tag-chip");
   chip.setAttribute("aria-pressed",String(selectedTag===value));return chip;
  }
- chips.append(filterChip("همه",""),...tags.map(tag=>filterChip(label(tag),tag)));
- if(selectedTag){
-  const tools=node("div","","tag-tools"),remove=btn("حذف "+label(selectedTag),()=>{
-   localStorage.setItem(favoriteKey,JSON.stringify(tags.filter(tag=>tag!==selectedTag)));
-   selectedTag="";openFavorites();
-  });
-  tools.append(remove);status.before(tools);
+ chips.append(filterChip("همه",""));
+ for(const tag of tags){
+  const chip=node("span","","tag-with-remove"),remove=btn("×",()=>{
+   localStorage.setItem(favoriteKey,JSON.stringify(tags.filter(value=>value!==tag)));
+   if(selectedTag===tag)selectedTag="";
+   openFavorites();
+  },"tag-remove");
+  remove.setAttribute("aria-label","حذف "+label(tag));
+  chip.append(filterChip(label(tag),tag),remove);chips.append(chip);
  }
 
  const filters=selectedTag?[selectedTag]:tags;
- const demo=isDemo(),key=JSON.stringify([demo,backend.translator.activeEngine(),...filters]);
- const snapshot=favoriteCache.get(key),seen=new Set(),shown=[];
- function append(items){
-  if(!list.isConnected)return;
-  const posts=[];
-  for(const item of items){
-   const id=item.id||item.originalTitle||item.title;
-   if(seen.has(id))continue;
-   seen.add(id);shown.push(item);posts.push(card(item,item.category));
-  }
-  list.append(...posts);
-  queueCardPhotos(posts);
- }
- function finish(){
-  status.textContent=shown.length?"":"هنوز خبری برای این هشتگ‌ها پیدا نشد.";
-  favoriteCache.set(key,{items:shown,time:Date.now()});
- }
- if(demo){
+ const end=node("div","","pagination");
+ $("panel").append(end);
+ if(isDemo()){
   const compiled=KhabarbinTags.rules(filters);
-  append(Object.entries(archive).filter(([,item])=>
-   KhabarbinTags.matches([item.title,item.originalTitle,...item.body].join(" "),compiled)
-  ).map(([category,item])=>({...item,category})));
-  finish();return;
- }
- if(!force&&snapshot&&Date.now()-snapshot.time<300000){
-  append(snapshot.items);status.textContent=shown.length?"":"هنوز خبری برای این هشتگ‌ها پیدا نشد.";return;
+  const items=Object.entries(archive).filter(([,item])=>
+   KhabarbinTags.matches([item.title,item.originalTitle,...item.body].join(" "),compiled));
+  appendCards(list,items,([category,item])=>card(item,category));
+  if(!items.length)status.textContent="هنوز خبری برای این هشتگ‌ها پیدا نشد.";
+  return;
  }
 
- status.textContent="در حال جست‌وجوی خبرهای مرتبط…";
+ const key=JSON.stringify([...filters].sort());
  const categories=KhabarbinTags.categories(filters,Object.keys(catalog),topic);
- void (async()=>{
-  let failed=0;
-  for(const cachedOnly of (force?[false]:[true,false])){
-   for(const category of categories){
-    if(!list.isConnected)return;
-    try{append(await backend.favoriteHeadlines(category,filters,force,cachedOnly));}
-    catch(_){if(!cachedOnly)failed++;}
+ let articles;
+ const more=pager(end,async offset=>{
+  if(!articles){
+   const cached=favoriteCache.get(key);
+   if(!force&&cached&&Date.now()-cached.time<300000)articles=cached.articles;
+   else{
+    articles=await backend.favoriteArticles(categories,filters,force);
+    favoriteCache.set(key,{articles,time:Date.now()});
    }
   }
-  if(!list.isConnected)return;
-  if(failed===categories.length&&shown.length===0){
-   status.textContent="دریافت خبرهای مرتبط ممکن نشد.";
-   list.append(btn("تلاش دوباره",()=>openFavorites(true)));return;
-  }
-  finish();
- })();
+  return backend.pageCards(articles,offset);
+ },result=>{
+  appendCards(list,result.items,item=>card(item,item.category));
+  if(!articles.length)status.textContent="هنوز خبری برای این هشتگ‌ها پیدا نشد.";
+ });
+ more.start();
 }
 
 function settings(){
- showPanel("settings");
+ showPanel("settings",restoreCurrentView());
  const panelEl=$("panel");
  panelEl.append(node("h1","تنظیمات برنامه"));
 
@@ -551,13 +618,13 @@ function settings(){
 }
 function directory(){
  showPanel("directory");const area=node("div","","directory");
- $("panel").append(node("h1","۲۵۰ وب‌سایت انگلیسی‌زبان"),node("p","روی هر سایت بزنید تا به‌صورت مخفی با موتور ترجمهٔ کروم به فارسی باز و خبرهایش استخراج شود.","notice"),area);
+ $("panel").append(node("h1","۲۵۰ وب‌سایت انگلیسی‌زبان"),node("p","برای دیدن خبرها به فارسی، یک ناشر را انتخاب کنید.","notice"),area);
  for(const [id,group] of Object.entries(catalog)){
   const d=node("details"),list=node("ul");d.open=id===topic;
   d.append(node("summary",group.label+" · "+number.format(group.sources.length)),list);
   for(const s of group.sources){
    const row=node("li");
-   row.append(node("bdi",s.domain),btn("مرور فارسی ←",()=>openSite(s),"badge"));
+   row.append(node("bdi",s.domain),btn("خبرهای ناشر",()=>openSite(sources.get(s.domain)),"badge"));
    list.append(row);
   }area.append(d);
  }
@@ -584,6 +651,5 @@ window.addEventListener("touchend",()=>{if(!pull)return;const ready=pull.ready;p
 window.addEventListener("touchcancel",()=>{if(pull)$("pull").hidden=true;pull=null;},{passive:true});
 $("gallery").addEventListener("touchstart",e=>{swipe=e.touches[0].clientX;},{passive:true});
 $("gallery").addEventListener("touchend",e=>{if(swipe===undefined)return;const delta=e.changedTouches[0].clientX-swipe;swipe=undefined;if(Math.abs(delta)>45)shift(delta>0?1:-1);},{passive:true});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&gallery)closeGallery();});
-if("IntersectionObserver" in window)new IntersectionObserver(items=>{if(items.some(i=>i.isIntersecting))more();},{rootMargin:"0px 0px 150px"}).observe($("more"));
+document.addEventListener("keydown",e=>{if(e.key==="Escape")window.backNews();});
 refresh();

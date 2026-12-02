@@ -283,7 +283,7 @@
    }
 
    const articles = [];
-   for (const item of entries.slice(0, 10)) {
+   for (const item of entries.slice(0, 30)) {
     let url = "";
     for (const link of childByLocalNames(item, ["link"])) {
      const rel = link.getAttribute("rel") || "";
@@ -322,12 +322,49 @@
      domain: source.domain,
      title,
      excerpt: excerpt.slice(0, 2200),
-     full,
+     full: full.slice(0,16000),
      photos: photoUrls([...photos, ...excerptPhotos, ...bodyPhotos]),
      published
     });
    }
    return articles;
+  },
+
+  site(raw, source, base) {
+   const doc = parseHtml(raw);
+   const htmlLang = doc?.documentElement?.getAttribute("lang") || "";
+   if (!doc?.body || /^(fa|per|prs)/i.test(htmlLang)) return {items:[],feed:""};
+   doc.querySelectorAll("nav,header,footer,aside,form,[hidden]").forEach(node=>node.remove());
+   const domains = publisherDomains(source.domain);
+   const advertised = Array.from(doc.querySelectorAll('link[rel~="alternate"][href]')).find(link=>{
+    const format = link.getAttribute("type") || "";
+    const url = httpsUrl(link.getAttribute("href"),base);
+    return /application\/(rss|atom)\+xml/i.test(format) && onPublisher(url,domains);
+   });
+   const feed = advertised ? httpsUrl(advertised.getAttribute("href"),base) : "";
+   const found = new Map();
+   const headings = doc.querySelectorAll('h2,h3,article h4,main h4,[role="heading"],a[itemprop="headline"]');
+   for (const heading of headings) {
+    const anchor = heading.closest("a[href]") || heading.querySelector("a[href]") ||
+     heading.closest("article")?.querySelector("a[href]");
+    const address = httpsUrl(anchor?.getAttribute("href"),base);
+    if (!address || !onPublisher(address,domains)) continue;
+    const link = new URL(address);
+    if (link.pathname.length < 8 || /\/(?:tag|tags|category|author|topics?|about|contact|privacy|subscribe)\b/i.test(link.pathname)) continue;
+    link.hash = "";
+    const url = link.href;
+    const title = normalizeText(heading.textContent);
+    if (title.length < 16 || title.length > 240 || persian(title) || found.has(url)) continue;
+    const region = heading.closest("article") || anchor;
+    const stamp = Date.parse(region.querySelector("time[datetime]")?.getAttribute("datetime") || "");
+    found.set(url,{
+     id:sha256Prefix20(url),url,domain:source.domain,source:source.name,title,
+     published:Number.isNaN(stamp)?"":new Date(stamp).toISOString(),
+     photos:photoUrls(inlinePhotos(region,base))
+    });
+    if (found.size >= 30) break;
+   }
+   return {items:[...found.values()],feed};
   },
 
   page(raw, base) {

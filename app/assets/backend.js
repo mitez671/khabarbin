@@ -128,6 +128,8 @@
    this.cache = new LocalCache();
    this.translator = new global.KhabarbinTranslator();
    this.fetchBatch = customFetcher || nativeFetchBatch;
+   this.pendingFeeds = new Map();
+   this.feedSnapshots = new Map();
   }
 
   hasCategory(category) {
@@ -136,117 +138,97 @@
 
   clearCache() {
    this.cache.clear();
+   this.feedSnapshots.clear();
   }
 
-  async browseSite(domain, name) {
-   const cleanDom = String(domain || "").trim().toLowerCase();
-   if (!cleanDom) throw new Error("نام دامنه معتبر نیست.");
-   const cached = this.cache.get("site", cleanDom, 480);
-   if (cached && Array.isArray(cached.items) && cached.items.length) {
-    return cached;
+  async browseSite(source) {
+   const { domain } = source;
+   const cached = this.cache.get("source-items", domain, 480);
+   if (Array.isArray(cached) && cached.length) return cached;
+
+   let items = source.feed ? await this._fetchFeeds([source], 5000).catch(()=>[]) : [];
+   if (!items.length) {
+    const { publisherDomains, Publishers } = global.KhabarbinPublishers;
+    const url = "https://" + domain + "/";
+    const result = await this.fetchBatch({home:{url,domains:publisherDomains(domain)}}, 5000).catch(()=>({}));
+    if (result.home?.body) {
+     const extracted = Publishers.site(result.home.body,source,result.home.url || url);
+     items = extracted.items;
+     if (!items.length && extracted.feed && extracted.feed !== source.feed) {
+      items = await this._fetchFeeds([{...source,feed:extracted.feed}],5000).catch(()=>[]);
+     }
+    }
    }
-   const res = await nativeHiddenSite(cleanDom);
-   if (!res || !res.ok || !Array.isArray(res.items) || !res.items.length) {
-    throw new Error((res && res.error) || "استخراج خبرهای فارسی از این سایت ممکن نشد.");
+   if (!items.length) {
+    const res = await nativeHiddenSite(domain).catch(()=>null);
+    const { httpsUrl, onPublisher, publisherDomains, photoUrls, sha256 } = global.KhabarbinPublishers;
+    const allowed = publisherDomains(domain);
+    items = (res?.items || []).flatMap(item=>{
+     const url = httpsUrl(item.url);
+     if (!url || !item.title || !onPublisher(url, allowed)) return [];
+     return [{ id:sha256(url).slice(0,20),url,domain,source:source.name,
+      title:item.originalTitle || "",translatedTitle:item.title,published:"",photos:photoUrls(item.photos || []) }];
+    });
    }
-   const { photoUrls } = global.KhabarbinPublishers;
-   const result = {
-    domain: cleanDom,
-    source: name || cleanDom,
-    siteTitle: res.siteTitle || name || cleanDom,
-    items: res.items.map(it => ({
-     url: it.url,
-     source: name || cleanDom,
-     domain: cleanDom,
-     title: it.title,
-     originalTitle: typeof it.originalTitle === "string" ? it.originalTitle : "",
-     published: "",
-     photos: photoUrls(it.photos || []).slice(0, 1)
-    }))
-   };
-   this.cache.put("site", cleanDom, result);
-   return result;
+   if (!items.length) {
+    const saved = this.cache.get("source-items", domain, 86400);
+    if (saved?.length) return saved;
+    throw new Error("فعلاً خبری از این ناشر دریافت نشد.");
+   }
+   items.sort((a,b)=>(b.published || "").localeCompare(a.published || ""));
+   this.cache.put("source-items", domain, items);
+   return items;
   }
 
-  async openUrlStory(url, fallbackTitle, sourceName, fallbackPhotos) {
-   const { photoUrls } = global.KhabarbinPublishers;
-   const cached = this.cache.get("url-story", url, 1800);
-   if (cached) return cached;
-   const res = await nativeHiddenPage(url);
-   if (!res || !res.ok || !Array.isArray(res.body) || !res.body.length) {
-    throw new Error((res && res.error) || "دریافت و ترجمهٔ این صفحه از طریق وب‌ویو مخفی ممکن نشد.");
-   }
-   const story = {
-    id: "",
-    source: sourceName || "",
-    title: res.title || fallbackTitle || "",
-    published: "",
-    photos: photoUrls([...(res.photos || []), ...(fallbackPhotos || [])]),
-    body: res.body,
-    coverage: "full"
-   };
-   this.cache.put("url-story", url, story);
-   return story;
+  async openUrlStory(card) {
+   const items = this.cache.get("source-items", card.domain, 86400) || [];
+   const raw = items.find(item=>item.id===card.id);
+   return this._story(raw || {...card,title:card.originalTitle || ""}, card.title);
   }
 
-  async _recent(category, refresh = false) {
+  async _fetchFeeds(sources, timeoutMs) {
    const { httpsUrl, publisherDomains, Publishers } = global.KhabarbinPublishers;
-   const cached = this.cache.get("feed", category, 480);
-   if (!refresh && Array.isArray(cached)) return cached;
-
    const requests = Object.create(null);
-   const sources = Object.create(null);
-   for (const source of this.catalog[category].sources) {
+   const byDomain = Object.create(null);
+   for (const source of sources) {
     const url = httpsUrl(source.feed);
     if (!url) continue;
-    const id = source.domain;
-    sources[id] = source;
-    const feedHost = new URL(url).hostname;
-    requests[id] = {
-     url,
-     domains: [feedHost, ...publisherDomains(id)]
-    };
+    const domain = source.domain;
+    byDomain[domain] = source;
+    requests[domain] = {url,domains:[new URL(url).hostname,...publisherDomains(domain)]};
    }
+   const data = await this.fetchBatch(requests,timeoutMs);
+   return Object.keys(data).flatMap(domain=>{
+    const response = data[domain];
+    return response?.body && byDomain[domain]
+     ? Publishers.feed(response.body,byDomain[domain],response.url || requests[domain].url) : [];
+   });
+  }
 
-   const data = await this.fetchBatch(requests);
-   const all = [];
-   for (const id of Object.keys(data)) {
-    const response = data[id];
-    if (!response || !response.body || !sources[id]) continue;
-    all.push(...Publishers.feed(response.body, sources[id], response.url || requests[id].url));
-   }
+  async _recent(category, refresh = false, timeoutMs) {
+   const cached = this.cache.get("feed-v2",category,480);
+   if (!refresh && Array.isArray(cached)) return cached;
+   if (!refresh && this.pendingFeeds.has(category)) return this.pendingFeeds.get(category);
+   const load = (async ()=>{
+    const articles = await this._fetchFeeds(this.catalog[category].sources,timeoutMs);
+    const previous = this.cache.get("feed-v2",category,86400) || this.cache.get("feed",category,86400) || [];
+    if (!articles.length) return previous;
+    const unique = new Map(articles.map(item=>[item.id,item]));
+    for (const item of previous) if (!unique.has(item.id)) unique.set(item.id,item);
+    const result = [...unique.values()].sort((a,b)=>b.published.localeCompare(a.published)).slice(0,240);
+    this.cache.put("feed-v2",category,result);
+    return result;
+   })();
+   this.pendingFeeds.set(category,load);
+   try { return await load; }
+   finally { if (this.pendingFeeds.get(category)===load) this.pendingFeeds.delete(category); }
+  }
 
-   all.sort((a, b) => (b.published < a.published ? -1 : b.published > a.published ? 1 : 0));
-
-   const items = [];
-   const seen = Object.create(null);
-   const counts = Object.create(null);
-   for (const article of all) {
-    const domain = article.domain;
-    if (seen[article.id] || (counts[domain] || 0) >= 3) continue;
-    items.push(article);
-    seen[article.id] = article;
-    counts[domain] = (counts[domain] || 0) + 1;
-   }
-
-   const previous = this.cache.get("feed", category, 86400);
-   if (!items.length && Array.isArray(previous) && previous.length) return previous;
-
-   const older = this.cache.get("article-index", category, 86400) || Object.create(null);
-   const merged = Object.create(null);
-   let total = 0;
-   for (const id of Object.keys(seen)) {
-    if (total >= 180) break;
-    merged[id] = seen[id];
-    total++;
-   }
-   for (const id of Object.keys(older)) {
-    if (total >= 180) break;
-    if (!merged[id]) { merged[id] = older[id]; total++; }
-   }
-   this.cache.put("article-index", category, merged);
-   this.cache.put("feed", category, items);
-   return items;
+  _article(category,id) {
+   const current = this.feedSnapshots.get(category) || [];
+   return current.find(item=>item.id===id) ||
+    this.cache.get("feed-v2",category,86400)?.find(item=>item.id===id) ||
+    this.cache.get("article-index",category,86400)?.[id];
   }
 
   async _pages(items, timeoutMs) {
@@ -275,7 +257,7 @@
   }
 
   _publicItem(item, title, photos) {
-   return { id: item.id, source: item.source, title, originalTitle: item.title, published: item.published, photos };
+   return { id:item.id,url:item.url,domain:item.domain,source:item.source,title,originalTitle:item.title,published:item.published,photos };
   }
 
   _ensurePersianTitle(translated, original) {
@@ -285,12 +267,16 @@
 
   async headlines(category, refresh = false, offset = 0) {
    if (!this.hasCategory(category)) throw new Error("بخش پیدا نشد.");
-   const all = await this._recent(category, refresh);
-   const articles = all.slice(offset, offset + PAGE_SIZE);
-   if (!articles.length) {
-    return { items: [], next: null, notice: offset === 0 ? "فعلاً خبری در دسترس نیست." : "" };
-   }
-   return { items: await this._translatedCards(articles), next: all.length > offset + PAGE_SIZE ? offset + PAGE_SIZE : null };
+   const all = (offset > 0 && this.feedSnapshots.get(category)) || await this._recent(category,refresh);
+   if (offset === 0) this.feedSnapshots.set(category,all);
+   return this.pageCards(all,offset);
+  }
+
+  async pageCards(all, offset) {
+   return {
+    items:await this._translatedCards(all.slice(offset,offset+PAGE_SIZE)),
+    next:all.length > offset + PAGE_SIZE ? offset+PAGE_SIZE : null
+   };
   }
 
   async _translatedCards(articles) {
@@ -300,6 +286,7 @@
    const translated = Object.create(null);
    const waiting = [];
    for (const item of articles) {
+    if (item.translatedTitle) { translated[item.id] = item.translatedTitle; continue; }
     const key = engine + ":headline-v1:" + sha256(item.title);
     const saved = this.cache.get("translation",key,900);
     if (typeof saved === "string") translated[item.id] = saved;
@@ -320,30 +307,31 @@
    for (const item of articles) {
     const id = item.id;
     if (translated[id] !== undefined) {
-     result.push(this._publicItem(item, translated[id], (item.photos || []).slice(0, 1)));
+     result.push({...this._publicItem(item,translated[id],(item.photos || []).slice(0,1)),category:item.category});
     }
    }
    return result;
   }
 
-  async favoriteHeadlines(category, tags, refresh = false, cachedOnly = false) {
-   if (!tags.length || !this.hasCategory(category)) return [];
-   const tagger = global.KhabarbinTags;
-   const compiled = tagger.rules(tags);
-   const items = cachedOnly ? (this.cache.get("feed", category, 86400) || []) : await this._recent(category, refresh);
-   if (!items.length) return [];
+  async favoriteArticles(categories, tags, refresh = false) {
+   const tagger = global.KhabarbinTags, compiled = tagger.rules(tags);
    const translatedSearch = tags.some(tag=>/[\u0600-\u06ff]/u.test(tag));
+   const batches = await Promise.allSettled(categories.map(category=>this._recent(category,refresh,12000)));
+   if (batches.every(result=>result.status==="rejected")) throw new Error("دریافت خبرهای مرتبط ممکن نشد.");
    if (translatedSearch) await this.translator.ensureLoaded().catch(()=>{});
-   const matches = [];
-   for (const article of items) {
-    const original = [article.title, article.source, article.excerpt || ""].join(" ");
-    if (tagger.matches(original, compiled) ||
-        (translatedSearch && this.translator.loaded && tagger.matches(this.translator.translate(article.title), compiled))) {
-     matches.push(article);
+   const matches = new Map();
+   for (const [index,result] of batches.entries()) {
+    if (result.status!=="fulfilled") continue;
+    for (const article of result.value) {
+     if (matches.has(article.id)) continue;
+     const original = [article.title,article.source,article.excerpt || ""].join(" ");
+     if (tagger.matches(original,compiled) ||
+         (translatedSearch && this.translator.loaded && tagger.matches(this.translator.translate(article.title),compiled))) {
+      matches.set(article.id,{...article,category:categories[index]});
+     }
     }
-    if (matches.length >= PAGE_SIZE) break;
    }
-   return (await this._translatedCards(matches)).map(item=>({...item,category}));
+   return [...matches.values()].sort((a,b)=>b.published.localeCompare(a.published));
   }
 
   async originalHeadline(url, domain) {
@@ -355,31 +343,29 @@
    return pages[id]?.originalTitle || "";
   }
 
-  async coverPhotos(category, ids) {
-   if (!this.hasCategory(category)) return [];
-   const lookup = this.cache.get("article-index", category, 86400) || Object.create(null);
-   const items = [...new Set(ids)].filter(id => /^[a-f0-9]{20}$/.test(id) && lookup[id])
-    .slice(0, 2).map(id => lookup[id]);
-   if (!items.length) return [];
-   const pages = await this._pages(items, 3200);
-   return global.KhabarbinPublishers.photoUrls(items.flatMap(item => [
-    ...(pages[item.id]?.photos || []), ...(item.photos || [])
-   ]));
+  async articlePhotos(item) {
+   const { onPublisher, publisherDomains, photoUrls } = global.KhabarbinPublishers;
+   if (!item.id || !item.domain || !onPublisher(item.url,publisherDomains(item.domain))) return [];
+   const pages = await this._pages([item],3200);
+   return photoUrls(pages[item.id]?.photos || []);
   }
 
   async story(category, id) {
    if (!this.hasCategory(category)) throw new Error("بخش پیدا نشد.");
    if (!/^[a-f0-9]{20}$/.test(id || "")) throw new Error("شناسهٔ خبر معتبر نیست.");
 
-   const { persian, photoUrls, sha256 } = global.KhabarbinPublishers;
-   let lookup = this.cache.get("article-index", category, 86400) || Object.create(null);
-   if (!lookup[id]) {
-    await this._recent(category, false);
-    lookup = this.cache.get("article-index", category, 86400) || Object.create(null);
+   let item = this._article(category,id);
+   if (!item) {
+    await this._recent(category);
+    item = this._article(category,id);
    }
-   const item = lookup[id] || null;
    if (!item) throw new Error("این خبر از فهرست خارج شده است. خوراک را تازه کنید.");
+   return this._story(item);
+  }
 
+  async _story(item, fallbackTitle = "") {
+   const { persian, photoUrls, sha256 } = global.KhabarbinPublishers;
+   const { id } = item;
    const cfg = this.translator.getConfig();
    if (cfg.engine === "hidden" && item.url) {
     const cachedHidden = this.cache.get("hidden-story", id, 1800);
@@ -389,7 +375,7 @@
      const fullStory = {
       ...this._publicItem(
        item,
-       this._ensurePersianTitle(hiddenRes.title || "", item.title),
+       this._ensurePersianTitle(hiddenRes.title || fallbackTitle, item.title),
        photoUrls([...(hiddenRes.photos || []), ...(item.photos || [])])
       ),
       body: hiddenRes.body,
@@ -401,6 +387,7 @@
    }
 
    const page = (await this._pages([item]))[id] || { body: "", photos: [], blocked: false };
+   if (!item.title && page.originalTitle) item = {...item,title:page.originalTitle};
    let original = item.excerpt || "";
    let coverage = original !== "" ? "excerpt" : "headline";
    if (!page.blocked && !persian(item.full || "") && (item.full || "").length >= Math.max(350, 1.2 * original.length)) {
@@ -412,7 +399,7 @@
     coverage = original.length >= 240 ? "full" : "excerpt";
    }
 
-   const key = "story" + id + sha256(item.title + "\n" + original);
+   const key = "story" + id + sha256(item.title + "\n" + fallbackTitle + "\n" + original);
    const engine = this.translator.activeEngine();
    const result = await this.cache.memoAsync(engine, key, async () => {
     const paragraphs = original.split(/\r?\n/).map(p => p.trim()).filter(Boolean);
@@ -420,7 +407,7 @@
      const batch = await this.translator.translateBatch([item.title, ...paragraphs]);
      if (batch.engine !== "rules-v1") {
       return {
-       title: this._ensurePersianTitle(batch.texts[0] || "", item.title),
+       title: fallbackTitle || this._ensurePersianTitle(batch.texts[0] || "", item.title),
        body: batch.texts.slice(1).filter(Boolean)
       };
      }
@@ -438,7 +425,7 @@
     if (unknown >= 4 && unknown / Math.max(1, unknown + converted) >= 0.16) {
      body.unshift("یادداشت ترجمه: نام‌ها و واژه‌های ناشناخته با املای گزارش اصلی آمده‌اند.");
     }
-    return { title: this._ensurePersianTitle(this.translator.translate(item.title), item.title), body };
+    return { title: fallbackTitle || this._ensurePersianTitle(this.translator.translate(item.title), item.title), body };
    });
 
    const baseItem = this._publicItem(item, result.title, photoUrls([...(page.photos || []), ...(item.photos || [])]));

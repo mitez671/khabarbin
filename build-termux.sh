@@ -42,7 +42,7 @@ python3 server/catalog.py
 echo "==> کامپایل منابع و لینک APK با aapt2..."
 aapt2 compile --dir app/res -o "$stage/res.zip"
 aapt2 link -I "$ANDROID_JAR" --manifest app/AndroidManifest.xml \
-    --version-name 0.7.0 --version-code 9 \
+    --version-name 0.7.1 --version-code 10 \
     -A app/assets -o "$stage/app.apk" "$stage/res.zip"
 
 echo "==> کامپایل MainActivity.java..."
