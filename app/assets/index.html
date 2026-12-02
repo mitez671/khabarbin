@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#172720"><title>خبربین</title>
+<link rel="stylesheet" href="style.css"><script src="catalog.js" defer></script><script src="demo.js" defer></script><script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="frame bar"><button id="home"><span>≡</span>خبربین</button><button id="settings">تنظیمات اتصال</button></div></header>
+<main class="frame"><section id="feed">
+  <div class="statusline"><span id="status"></span><button id="refresh">↻ تازه‌سازی</button></div>
+  <div class="modes"><button id="translate">ترجمهٔ خبر</button><button id="summarize">خلاصهٔ چندمنبعی</button></div>
+  <nav id="topics" aria-label="بخش‌ها"></nav><div id="pull" role="status" hidden></div>
+  <h1 id="topic-title"></h1><div id="cards" aria-live="polite"></div><div id="more"></div>
+</section><section id="panel" hidden></section></main>
+<nav class="bottom"><button id="feedlink" aria-current="page"><span>▤</span>خوراک</button><button id="directory"><span>◫</span>منابع</button></nav>
+<section id="gallery" role="dialog" aria-modal="true" aria-label="عکس‌های خبر" hidden></section>
+</body></html>

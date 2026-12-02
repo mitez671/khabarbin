@@ -1,0 +1,59 @@
+world|BBC News|bbc.com|https://feeds.bbci.co.uk/news/world/rss.xml
+world|The Guardian|theguardian.com|https://www.theguardian.com/world/rss
+world|Al Jazeera English|aljazeera.com|https://www.aljazeera.com/xml/rss/all.xml
+world|France 24|france24.com|https://www.france24.com/en/rss
+world|DW|dw.com|https://rss.dw.com/rdf/rss-en-top
+world|NPR|npr.org|https://feeds.npr.org/1004/rss.xml
+world|Sky News|sky.com|https://feeds.skynews.com/feeds/rss/world.xml
+world|NBC News|nbcnews.com|https://feeds.nbcnews.com/nbcnews/public/world
+world|Euronews|euronews.com|https://www.euronews.com/rss?level=theme&name=news
+world|The Kyiv Independent|kyivindependent.com|https://kyivindependent.com/news-archive/rss/
+world|RNZ|rnz.co.nz|https://www.rnz.co.nz/rss/world.xml
+world|Rappler|rappler.com|https://www.rappler.com/feed/
+world|Dawn|dawn.com|https://www.dawn.com/feeds/home
+business|Financial Times|ft.com|https://www.ft.com/?format=rss
+business|Fortune|fortune.com|https://fortune.com/feed/
+business|MarketWatch|marketwatch.com|https://www.marketwatch.com/rss/topstories
+business|The Economic Times|economictimes.indiatimes.com|https://economictimes.indiatimes.com/rssfeedstopstories.cms
+business|Mint|livemint.com|https://www.livemint.com/rss/news
+business|Forbes|forbes.com|https://www.forbes.com/business/feed/
+business|City A.M.|cityam.com|https://www.cityam.com/feed/
+business|Retail Dive|retaildive.com|https://www.retaildive.com/feeds/news/
+business|Investing.com|investing.com|https://www.investing.com/rss/news.rss
+business|The Loadstar|theloadstar.com|https://theloadstar.com/feed/
+business|The Africa Report|theafricareport.com|https://www.theafricareport.com/feed/
+tech|The Verge|theverge.com|https://www.theverge.com/rss/index.xml
+tech|Ars Technica|arstechnica.com|https://feeds.arstechnica.com/arstechnica/index
+tech|Wired|wired.com|https://www.wired.com/feed/rss
+tech|TechCrunch|techcrunch.com|https://techcrunch.com/feed/
+tech|Engadget|engadget.com|https://www.engadget.com/rss.xml
+tech|The Register|theregister.com|https://www.theregister.com/headlines.atom
+tech|MIT Technology Review|technologyreview.com|https://www.technologyreview.com/feed/
+tech|IEEE Spectrum|spectrum.ieee.org|https://spectrum.ieee.org/customfeeds/feed/all-topics/rss
+tech|9to5Mac|9to5mac.com|https://9to5mac.com/feed/
+tech|Android Authority|androidauthority.com|https://www.androidauthority.com/feed/
+tech|TechRadar|techradar.com|https://www.techradar.com/rss
+tech|Rest of World|restofworld.org|https://restofworld.org/feed/latest/
+science|NASA|nasa.gov|https://www.nasa.gov/news-release/feed/
+science|Nature|nature.com|https://www.nature.com/nature.rss
+science|Science News|sciencenews.org|https://www.sciencenews.org/feed
+science|ScienceDaily|sciencedaily.com|https://www.sciencedaily.com/rss/all.xml
+science|Phys.org|phys.org|https://phys.org/rss-feed/
+science|Live Science|livescience.com|https://www.livescience.com/feeds/all
+science|Grist|grist.org|https://grist.org/feed/
+science|Quanta Magazine|quantamagazine.org|https://www.quantamagazine.org/feed/
+science|Smithsonian Magazine|smithsonianmag.com|https://www.smithsonianmag.com/rss/science-nature/
+science|Mongabay|news.mongabay.com|https://news.mongabay.com/feed/
+science|Carbon Brief|carbonbrief.org|https://www.carbonbrief.org/feed/
+science|Inside Climate News|insideclimatenews.org|https://insideclimatenews.org/feed/
+sport|BBC Sport|bbc.com|https://feeds.bbci.co.uk/sport/rss.xml
+sport|Sky Sports|skysports.com|https://www.skysports.com/rss/12040
+sport|CBS Sports|cbssports.com|https://www.cbssports.com/rss/headlines/
+sport|Yahoo Sports|sports.yahoo.com|https://sports.yahoo.com/rss/
+sport|Sports Illustrated|si.com|https://www.si.com/feed
+sport|Guardian Sport|theguardian.com|https://www.theguardian.com/uk/sport/rss
+sport|Autosport|autosport.com|https://www.autosport.com/rss/feed/all
+sport|Formula 1|formula1.com|https://www.formula1.com/en/latest/all.xml
+sport|Cyclingnews|cyclingnews.com|https://www.cyclingnews.com/feeds/all
+sport|SwimSwam|swimswam.com|https://swimswam.com/feed/
+sport|Get French Football News|getfootballnewsfrance.com|https://www.getfootballnewsfrance.com/feed/

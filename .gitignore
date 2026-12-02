@@ -1,0 +1,7 @@
+out/
+__pycache__/
+*.pyc
+*.keystore
+*.jks
+.env
+local.properties
