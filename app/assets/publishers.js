@@ -331,11 +331,16 @@
   },
 
   page(raw, base) {
-   const result = { body: "", photos: [], blocked: false };
+   const result = { body: "", photos: [], blocked: false, originalTitle: "" };
    const doc = parseHtml(raw);
    if (!doc || !doc.documentElement) return result;
    const htmlLang = doc.documentElement.getAttribute("lang") || "";
    if (/^(fa|per|prs)/i.test(htmlLang)) return result;
+
+   const head = doc.querySelector('meta[property="og:title"], meta[name="twitter:title"]');
+   const h1 = doc.querySelector("article h1, main h1, h1");
+   const candidates = [head?.getAttribute("content"), h1?.textContent, doc.title];
+   result.originalTitle = candidates.map(value=>normalizeText(value || "")).find(value=>value && !persian(value)) || "";
 
    const images = [];
    const metas = doc.querySelectorAll('meta[property="og:image"], meta[property="og:image:secure_url"], meta[name="twitter:image"]');
@@ -366,6 +371,9 @@
      if (typeof types === "string") types = [types];
      if (!Array.isArray(types) || !types.some(t => typeof t === "string" && /(Article|BlogPosting)$/.test(t))) {
       continue;
+     }
+     if (typeof data.headline === "string" && !persian(data.headline)) {
+      result.originalTitle = normalizeText(data.headline) || result.originalTitle;
      }
      const access = data.isAccessibleForFree !== undefined ? data.isAccessibleForFree : true;
      if (access === false || access === 0 || access === "0" || (typeof access === "string" && access.toLowerCase() === "false")) {

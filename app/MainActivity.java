@@ -393,7 +393,7 @@ public final class MainActivity extends Activity {
             String geminiError = null;
             if ("gemini".equals(engine) && !apiKey.isEmpty()) {
                 try {
-                    JSONArray translated = callGemini(apiKey, model, customBase, mode, texts);
+                    JSONArray translated = callGemini(apiKey, model, customBase, texts);
                     if (translated != null && translated.length() == texts.length()) {
                         out.put("ok", true);
                         out.put("engine", "gemini");
@@ -439,13 +439,11 @@ public final class MainActivity extends Activity {
         return out;
     }
 
-    private JSONArray callGemini(String apiKey, String model, String customBase, String mode, JSONArray texts) throws Exception {
+    private JSONArray callGemini(String apiKey, String model, String customBase, JSONArray texts) throws Exception {
         String safeModel = model.replaceAll("[^a-zA-Z0-9._-]", "");
         if (safeModel.isEmpty()) safeModel = DEFAULT_GEMINI_MODEL;
 
-        String instruction = "summary".equals(mode)
-            ? "You are a professional Persian news editor. Translate each English string in the input JSON array into natural, concise, fluent journalistic Persian (Farsi) suitable for a news summary. Use Persian digits where natural. Return ONLY a JSON array of translated strings with the exact same length and order as the input."
-            : "You are a professional Persian news translator. Translate each English string in the input JSON array into natural, fluent, accurate journalistic Persian (Farsi). Keep proper nouns accurate, use Persian digits where natural, and return ONLY a JSON array of translated strings with the exact same length and order as the input.";
+        String instruction = "You are a professional Persian news translator. Translate each English string in the input JSON array into natural, fluent, accurate journalistic Persian (Farsi). Keep proper nouns accurate, use Persian digits where natural, and return ONLY a JSON array of translated strings with the exact same length and order as the input.";
 
         JSONObject body = new JSONObject();
         JSONObject sysInst = new JSONObject();

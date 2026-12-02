@@ -8,19 +8,31 @@
 <script src="catalog.js" defer></script>
 <script src="demo.js" defer></script>
 <script src="translator.js" defer></script>
-<script src="summary.js" defer></script>
+<script src="tags.js" defer></script>
 <script src="publishers.js" defer></script>
 <script src="backend.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
-<header><div class="frame bar"><button id="home"><span>≡</span>خبربین</button><button id="settings">تنظیمات</button></div></header>
+<header class="masthead">
+ <div class="frame bar">
+  <button id="home"><span aria-hidden="true">≡</span>خبربین</button>
+  <div class="masthead-actions">
+   <button id="refresh" class="icon-button" aria-label="تازه‌سازی خوراک" title="تازه‌سازی">↻</button>
+   <button id="settings" class="icon-button" aria-label="تنظیمات" title="تنظیمات">⚙</button>
+  </div>
+ </div>
+</header>
 <main class="frame"><section id="feed">
-  <div class="statusline"><span id="status"></span><button id="refresh">↻ تازه‌سازی</button></div>
-  <div class="modes"><button id="translate">ترجمهٔ خبر</button><button id="summarize">خلاصهٔ چندمنبعی</button></div>
   <nav id="topics" aria-label="بخش‌ها"></nav><div id="pull" role="status" hidden></div>
   <h1 id="topic-title"></h1><div id="cards" aria-live="polite"></div><div id="more"></div>
 </section><section id="panel" hidden></section></main>
-<nav class="bottom"><button id="feedlink" aria-current="page"><span>▤</span>خوراک</button><button id="directory"><span>◫</span>منابع</button></nav>
+<nav class="bottom" aria-label="ناوبری اصلی">
+ <div class="bottom-inner">
+  <button id="feedlink" aria-current="page"><span aria-hidden="true">▤</span>خبرها</button>
+  <button id="favorites"><span aria-hidden="true">#</span>هشتگ‌های من</button>
+  <button id="directory"><span aria-hidden="true">◫</span>منابع</button>
+ </div>
+</nav>
 <section id="gallery" role="dialog" aria-modal="true" aria-label="عکس‌های خبر" hidden></section>
 </body></html>
