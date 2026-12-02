@@ -1,0 +1,5 @@
+RewriteEngine On
+
+# Preserve Authorization with Apache CGI/FastCGI handlers without redirecting the client.
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteRule ^api/(headlines|story|summaries|health)/?$ api.php [L,QSA]
