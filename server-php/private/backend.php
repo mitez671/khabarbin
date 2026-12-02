@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace Khabarbin;
 
-require_once __DIR__ . '/model.php';
+require_once __DIR__ . '/translator.php';
+require_once __DIR__ . '/summary.php';
 require_once __DIR__ . '/publishers.php';
 
 final class Cache
@@ -64,6 +65,7 @@ final class Cache
 
     public function memo(string $key, callable $produce): array
     {
+        $key = 'rules-v1:' . $key;
         $saved = $this->get('translation', $key, 900);
         if ($saved !== null) {
             return $saved;
@@ -79,7 +81,7 @@ final class Backend
     private array $catalog;
     private Cache $cache;
     private Fetcher $fetch;
-    private Model $model;
+    private Translator $translator;
     private array $allowed;
     private const PAGE_SIZE = 12;
 
@@ -89,7 +91,7 @@ final class Backend
         $this->catalog = Publishers::catalog($catalogPath);
         $this->cache = new Cache($private . '/cache');
         $this->fetch = new Fetcher();
-        $this->model = new Model($settings['openai_api_key'], (string) ($settings['model'] ?? 'gpt-4.1-mini'));
+        $this->translator = new Translator($private . '/lexicon');
         $this->allowed = is_array($settings['licensed_fulltext_hosts'] ?? null)
             ? array_map(static fn ($host): string => strtolower(trim((string) $host)), $settings['licensed_fulltext_hosts'])
             : [];
@@ -188,21 +190,14 @@ final class Backend
         if (!$articles) {
             return ['items' => [], 'next' => null, 'notice' => $offset === 0 ? 'فعلاً خبری در دسترس نیست.' : ''];
         }
-        $input = array_map(static fn (array $a): array => ['id' => $a['id'], 'title' => $a['title']], $articles);
-        $key = 'headlines' . json_encode($input, JSON_THROW_ON_ERROR);
-        $translated = $this->cache->memo($key, function () use ($input): array {
-            $answer = $this->model->ask('Translate each headline faithfully and preserve the exact input ID.', $input,
-                schema(['items' => listOf(schema(['id' => Model::TEXT, 'title' => Model::TEXT]))]));
-            $titles = [];
-            foreach ($answer['items'] ?? [] as $result) {
-                if (isset($result['title'], $result['id']) && persian($result['title'])) {
-                    $titles[$result['id']] = $result['title'];
-                }
+        $titles = array_map(static fn (array $a): array => [$a['id'], $a['title']], $articles);
+        $key = 'headlines' . json_encode($titles, JSON_THROW_ON_ERROR);
+        $translated = $this->cache->memo($key, function () use ($titles): array {
+            $result = [];
+            foreach ($titles as [$id, $title]) {
+                $result[$id] = $this->localizedTitle($title);
             }
-            if (!$titles) {
-                throw new NewsError('تیتر فارسی دریافت نشد.');
-            }
-            return $titles;
+            return $result;
         });
         $needPhoto = array_filter($articles, static fn (array $a): bool => !$a['photos']);
         $pages = $this->pages($needPhoto);
@@ -220,31 +215,10 @@ final class Backend
         ];
     }
 
-    private function batches(string $body): iterable
+    private function localizedTitle(string $original): string
     {
-        $batch = [];
-        $length = 0;
-        foreach (preg_split('/\R/u', $body) ?: [] as $line) {
-            $line = trim($line);
-            while ($line !== '') {
-                $piece = mb_substr($line, 0, 2600);
-                if (mb_strlen($line) > 2600 && ($space = mb_strrpos($piece, ' ')) !== false && $space >= 1900) {
-                    $piece = mb_substr($piece, 0, $space);
-                }
-                $size = mb_strlen($piece);
-                $line = ltrim(mb_substr($line, $size));
-                if ($batch && $length + $size > 4900) {
-                    yield $batch;
-                    $batch = [];
-                    $length = 0;
-                }
-                $batch[] = $piece;
-                $length += $size;
-            }
-        }
-        if ($batch) {
-            yield $batch;
-        }
+        $title = $this->translator->translate($original);
+        return persian($title) ? $title : 'خبر: ' . $original;
     }
 
     public function story(string $category, string $id): array
@@ -273,32 +247,24 @@ final class Backend
         }
         $key = 'story' . $id . hash('sha256', $item['title'] . "\n" . $original);
         $result = $this->cache->memo($key, function () use ($item, $original): array {
-            $title = '';
             $body = [];
-            $batches = iterator_to_array($this->batches($original), false) ?: [[]];
-            foreach ($batches as $index => $batch) {
-                $fields = ['paragraphs' => listOf(Model::TEXT)];
-                $input = ['paragraphs' => $batch];
-                if ($index === 0) {
-                    $fields['title'] = Model::TEXT;
-                    $input['title'] = $item['title'];
+            $unknown = 0;
+            $converted = 0;
+            foreach (preg_split('/\R/u', $original) ?: [] as $paragraph) {
+                if (trim($paragraph) === '') {
+                    continue;
                 }
-                $answer = $this->model->ask('Translate every paragraph in order without summarizing. '
-                    . 'Return exactly one entry per input paragraph and translate the title when supplied.',
-                    $input, schema($fields), 6400);
-                if ($index === 0) {
-                    $title = $answer['title'] ?? '';
+                $part = $this->translator->passage($paragraph);
+                $unknown += $part['unknown'];
+                $converted += $part['translated'];
+                if ($part['text'] !== '') {
+                    $body[] = $part['text'];
                 }
-                $out = $answer['paragraphs'] ?? [];
-                if (count($out) !== count($batch) || array_filter($out, static fn ($value): bool => !is_string($value) || trim($value) === '')) {
-                    throw new NewsError('ترجمهٔ همهٔ بندها کامل نشد.');
-                }
-                array_push($body, ...$out);
             }
-            if (!persian($title) || ($body && !persian(implode(' ', $body)))) {
-                throw new NewsError('پاسخ فارسی معتبر دریافت نشد.');
+            if ($unknown >= 4 && $unknown / max(1, $unknown + $converted) >= .16) {
+                array_unshift($body, 'یادداشت ترجمه: نام‌ها و واژه‌های ناشناخته با املای گزارش اصلی آمده‌اند.');
             }
-            return ['title' => $title, 'body' => $body];
+            return ['title' => $this->localizedTitle($item['title']), 'body' => $body];
         });
         return $this->publicItem($item, $result['title'], photoUrls([...$page['photos'], ...$item['photos']]))
             + ['body' => $result['body'], 'coverage' => $coverage];
@@ -309,39 +275,26 @@ final class Backend
         $articles = array_slice($this->recent($category, $refresh), 0, 36);
         $needExcerpt = array_filter($articles, static fn (array $a): bool => mb_strlen($a['excerpt']) < 150);
         $pages = $this->pages($needExcerpt);
-        $input = [];
         $lookup = [];
         foreach ($articles as $item) {
             $id = $item['id'];
             $fromPage = mb_substr($pages[$id]['body'] ?? '', 0, 1800);
-            $excerpt = mb_strlen($item['excerpt']) >= mb_strlen($fromPage) ? $item['excerpt'] : $fromPage;
-            if ($excerpt !== '') {
-                $input[] = ['id' => $id, 'source' => $item['source'], 'title' => $item['title'], 'excerpt' => $excerpt];
+            if (mb_strlen($fromPage) > mb_strlen($item['excerpt'])) {
+                $item['excerpt'] = $fromPage;
+            }
+            if ($item['excerpt'] !== '') {
                 $lookup[$id] = $item;
             }
         }
         if (count(array_unique(array_column($lookup, 'domain'))) < 2) {
             return ['items' => [], 'notice' => 'گزارش کافی از دو ناشر پیدا نشد.'];
         }
-        $key = 'summary' . json_encode($input, JSON_THROW_ON_ERROR);
-        $groups = $this->cache->memo($key, function () use ($input): array {
-            $answer = $this->model->ask('Find up to four groups of reports of the same event, with at least two independent publishers per group. '
-                . 'Skip syndicated or uncertain groups. Return a factual Persian title, summary and exact source IDs.',
-                $input, schema(['items' => listOf(schema([
-                    'title' => Model::TEXT, 'summary' => Model::TEXT, 'ids' => listOf(Model::TEXT),
-                ]))]));
-            return $answer['items'] ?? [];
-        });
+        $key = 'summary' . json_encode(array_values($lookup), JSON_THROW_ON_ERROR);
+        $groups = $this->cache->memo($key, fn (): array => (new Summary())->groups($lookup, $this->translator));
         $response = [];
-        foreach (array_slice($groups, 0, 4) as $group) {
-            $ids = array_values(array_unique($group['ids'] ?? []));
-            if (array_diff($ids, array_keys($lookup)) || !persian($group['title'] ?? '') || !persian($group['summary'] ?? '')) {
-                continue;
-            }
+        foreach ($groups as $group) {
+            $ids = $group['ids'];
             $items = array_map(static fn (string $id): array => $lookup[$id], $ids);
-            if (count(array_unique(array_column($items, 'domain'))) < 2) {
-                continue;
-            }
             $cover = [];
             foreach ($items as $item) {
                 $cover = $item['photos'] ?: ($pages[$item['id']]['photos'] ?? []);
@@ -358,7 +311,7 @@ final class Backend
                 }
             }
             $response[] = [
-                'id' => $ids[0], 'title' => $group['title'], 'body' => [$group['summary']], 'photos' => array_slice($cover, 0, 1),
+                'id' => $ids[0], 'title' => $group['title'], 'body' => $group['body'], 'photos' => array_slice($cover, 0, 1),
                 'references' => array_map(static fn (array $a): array => ['id' => $a['id'], 'source' => $a['source']], $items),
             ];
         }

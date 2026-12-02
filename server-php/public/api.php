@@ -28,8 +28,10 @@ try {
 if (!is_array($settings)) {
     reply(['error' => 'تنظیمات سرور معتبر نیست.'], 503);
 }
-$key = trim((string) ($settings['openai_api_key'] ?? ''));
-$token = trim((string) ($settings['access_token'] ?? ''));
+$fromEnv = getenv('NEWS_ACCESS_TOKEN');
+$token = trim((string) ($settings['access_token'] ?? ($fromEnv === false ? '' : $fromEnv)));
+$lexicon = $private . '/lexicon';
+$translation = is_readable($lexicon . '/news.tsv') && is_readable($lexicon . '/wiktionary.tsv');
 $cacheDirectory = $private . '/cache';
 $writable = is_writable(is_dir($cacheDirectory) ? $cacheDirectory : $private);
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
@@ -38,8 +40,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
 }
 if ($action === 'api/health') {
     reply([
-        'ok' => !$missing && $writable && $key !== '' && strlen($token) >= 24 && strlen($token) <= 300,
-        'translation_configured' => $key !== '',
+        'ok' => !$missing && $writable && $translation && strlen($token) >= 24 && strlen($token) <= 300,
+        'translation_configured' => $translation,
+        'translation_engine' => 'dictionary-rules',
         'access_configured' => strlen($token) >= 24 && strlen($token) <= 300,
         'missing_extensions' => $missing,
         'cache_writable' => $writable,
@@ -49,8 +52,8 @@ if ($action === 'api/health') {
 if (!in_array($action, ['api/headlines', 'api/story', 'api/summaries'], true)) {
     reply(['error' => 'مسیر پیدا نشد.'], 404);
 }
-if ($missing || strlen($token) < 24 || strlen($token) > 300 || $key === '') {
-    reply(['error' => 'سرور ترجمه هنوز تنظیم نشده است.'], 503);
+if ($missing || strlen($token) < 24 || strlen($token) > 300 || !$translation || !$writable) {
+    reply(['error' => 'نصب یا تنظیمات سرور خبربین کامل نیست.'], 503);
 }
 $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
 if (!hash_equals('Bearer ' . $token, trim($authorization))) {
@@ -63,7 +66,6 @@ if (!is_string($category)) {
 if (function_exists('set_time_limit')) {
     @set_time_limit(240);
 }
-$settings['openai_api_key'] = $key;
 try {
     require $private . '/backend.php';
     $backend = new Khabarbin\Backend($private, $settings);
