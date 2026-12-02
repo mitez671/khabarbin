@@ -1,0 +1,713 @@
+# English phrase | Persian equivalent | grammatical class (n,a,v,i,p,c,x)
+united states|ایالات متحده|n
+united kingdom|بریتانیا|n
+united nations|سازمان ملل متحد|n
+un security council|شورای امنیت سازمان ملل|n
+security council|شورای امنیت|n
+general assembly|مجمع عمومی|n
+european union|اتحادیهٔ اروپا|n
+european commission|کمیسیون اروپا|n
+european central bank|بانک مرکزی اروپا|n
+world health organization|سازمان جهانی بهداشت|n
+world bank|بانک جهانی|n
+international monetary fund|صندوق بین‌المللی پول|n
+federal reserve|بانک مرکزی آمریکا|n
+department of justice|وزارت دادگستری|n
+climate change|تغییرات اقلیمی|n
+global warming|گرمایش جهانی|n
+renewable energy|انرژی تجدیدپذیر|n
+greenhouse gases|گازهای گلخانه‌ای|n
+carbon emissions|انتشار کربن|n
+carbon dioxide|دی‌اکسید کربن|n
+air pollution|آلودگی هوا|n
+heat wave|موج گرما|n
+sea level|سطح دریا|n
+rising temperatures|افزایش دما|n
+outer space|فضای بیرونی|n
+space station|ایستگاه فضایی|n
+space telescope|تلسکوپ فضایی|n
+james webb space telescope|تلسکوپ فضایی جیمز وب|n
+james webb|جیمز وب|n
+deep field|میدان ژرف|n
+black hole|سیاه‌چاله|n
+solar system|منظومهٔ شمسی|n
+satellite launch|پرتاب ماهواره|n
+scientific research|پژوهش علمی|n
+clinical trial|کارآزمایی بالینی|n
+artificial intelligence|هوش مصنوعی|n
+machine learning|یادگیری ماشینی|n
+open source|متن‌باز|a
+software update|به‌روزرسانی نرم‌افزار|n
+security update|به‌روزرسانی امنیتی|n
+data breach|نقض امنیت داده‌ها|n
+privacy policy|سیاست حریم خصوصی|n
+data center|مرکز داده|n
+electric vehicle|خودروی برقی|n
+supply chain|زنجیرهٔ تأمین|n
+common charger|شارژر مشترک|n
+technology company|شرکت فناوری|n
+interest rates|نرخ‌های بهره|n
+interest rate|نرخ بهره|n
+unemployment rate|نرخ بیکاری|n
+inflation rate|نرخ تورم|n
+consumer prices|قیمت‌های مصرف‌کننده|n
+economic growth|رشد اقتصادی|n
+stock market|بازار سهام|n
+financial markets|بازارهای مالی|n
+central bank|بانک مرکزی|n
+trade war|جنگ تجاری|n
+trade agreement|توافق تجاری|n
+gross domestic product|تولید ناخالص داخلی|n
+exchange rate|نرخ ارز|n
+world cup|جام جهانی|n
+premier league|لیگ برتر|n
+champions league|لیگ قهرمانان|n
+olympic games|بازی‌های المپیک|n
+formula one|فرمول یک|n
+extra time|وقت اضافه|n
+penalty shootout|ضربات پنالتی|n
+penalty kicks|ضربات پنالتی|n
+national team|تیم ملی|n
+transfer window|پنجرهٔ نقل‌وانتقالات|n
+press conference|نشست خبری|n
+prime minister|نخست‌وزیر|n
+foreign minister|وزیر امور خارجه|n
+defense minister|وزیر دفاع|n
+peace talks|مذاکرات صلح|n
+ceasefire agreement|توافق آتش‌بس|n
+general election|انتخابات سراسری|n
+human rights|حقوق بشر|n
+supreme court|دیوان عالی|n
+high court|دیوان عالی|n
+border crossing|گذرگاه مرزی|n
+emergency services|خدمات امدادی|n
+death toll|شمار جان‌باختگان|n
+public health|بهداشت عمومی|n
+ruling party|حزب حاکم|n
+opposition party|حزب مخالف|n
+humanitarian aid|کمک بشردوستانه|n
+air strike|حملهٔ هوایی|n
+peace agreement|توافق صلح|n
+white house|کاخ سفید|n
+according to|بنا بر|p
+in response to|در پاسخ به|p
+in addition to|علاوه بر|p
+as well as|و همچنین|c
+as a result|در نتیجه|c
+as a result of|بر اثر|p
+because of|به دلیل|p
+instead of|به جای|p
+in front of|روبروی|p
+for the first time|برای نخستین بار|x
+so far|تا کنون|x
+at least|دست‌کم|x
+at most|حداکثر|x
+more than|بیش از|x
+less than|کمتر از|x
+rather than|به جای|p
+in order to|برای|p
+from around the world|از سراسر جهان|p
+last year|سال گذشته|x
+this year|امسال|x
+next year|سال آینده|x
+last month|ماه گذشته|x
+next month|ماه آینده|x
+this month|این ماه|x
+last week|هفتهٔ گذشته|x
+next week|هفتهٔ آینده|x
+this week|این هفته|x
+last night|دیشب|x
+this morning|امروز صبح|x
+on monday|روز دوشنبه|x
+on tuesday|روز سه‌شنبه|x
+on wednesday|روز چهارشنبه|x
+on thursday|روز پنجشنبه|x
+on friday|روز جمعه|x
+on saturday|روز شنبه|x
+on sunday|روز یکشنبه|x
+per cent|درصد|n
+new york|نیویورک|n
+south korea|کرهٔ جنوبی|n
+north korea|کرهٔ شمالی|n
+middle east|خاورمیانه|n
+latin america|آمریکای لاتین|n
+south africa|آفریقای جنوبی|n
+gaza strip|نوار غزه|n
+west bank|کرانهٔ باختری|n
+hong kong|هنگ‌کنگ|n
+nasa|ناسا|n
+fifa|فیفا|n
+uefa|یوفا|n
+unicef|یونیسف|n
+imf|صندوق بین‌المللی پول|n
+japan|ژاپن|n
+china|چین|n
+india|هند|n
+pakistan|پاکستان|n
+france|فرانسه|n
+germany|آلمان|n
+italy|ایتالیا|n
+spain|اسپانیا|n
+portugal|پرتغال|n
+russia|روسیه|n
+ukraine|اوکراین|n
+israel|اسرائیل|n
+palestine|فلسطین|n
+iran|ایران|n
+iraq|عراق|n
+syria|سوریه|n
+lebanon|لبنان|n
+turkey|ترکیه|n
+egypt|مصر|n
+qatar|قطر|n
+brazil|برزیل|n
+argentina|آرژانتین|n
+mexico|مکزیک|n
+canada|کانادا|n
+australia|استرالیا|n
+singapore|سنگاپور|n
+europe|اروپا|n
+asia|آسیا|n
+africa|آفریقا|n
+london|لندن|n
+paris|پاریس|n
+washington|واشینگتن|n
+beijing|پکن|n
+brussels|بروکسل|n
+tokyo|توکیو|n
+ukrainian|اوکراینی|a
+russian|روسی|a
+american|آمریکایی|a
+british|بریتانیایی|a
+european|اروپایی|a
+chinese|چینی|a
+french|فرانسوی|a
+german|آلمانی|a
+indian|هندی|a
+palestinian|فلسطینی|a
+israeli|اسرائیلی|a
+global|جهانی|a
+local|محلی|a
+international|بین‌المللی|a
+national|ملی|a
+regional|منطقه‌ای|a
+economic|اقتصادی|a
+financial|مالی|a
+political|سیاسی|a
+military|نظامی|a
+civilian|غیرنظامی|a
+official|رسمی|a
+scientific|علمی|a
+public|عمومی|a
+private|خصوصی|a
+digital|دیجیتال|a
+recent|اخیر|a
+latest|تازه‌ترین|a
+daily|روزانه|a
+weekly|هفتگی|a
+annual|سالانه|a
+new|جدید|a
+old|قدیمی|a
+former|پیشین|a
+early|اولیه|a
+full|کامل|a
+long|طولانی|a
+short|کوتاه|a
+major|عمده|a
+historic|تاریخی|a
+possible|ممکن|a
+proposed|پیشنهادی|a
+expected|مورد انتظار|a
+important|مهم|a
+high|بالا|a
+low|پایین|a
+strong|قوی|a
+heavy|شدید|a
+severe|شدید|a
+large|بزرگ|a
+small|کوچک|a
+significant|قابل‌توجه|a
+available|در دسترس|a
+free|رایگان|a
+common|مشترک|a
+first|نخستین|x
+second|دومین|x
+third|سومین|x
+government|دولت|n
+governments|دولت‌ها|n
+president|رئیس‌جمهور|n
+presidents|رؤسای جمهور|n
+minister|وزیر|n
+leader|رهبر|n
+leaders|رهبران|n
+officials|مقام‌ها|n
+authority|مقام مسئول|n
+authorities|مقام‌های مسئول|n
+council|شورا|n
+committee|کمیته|n
+parliament|پارلمان|n
+session|نشست|n
+meeting|جلسه|n
+conference|کنفرانس|n
+election|انتخابات|n
+candidate|نامزد|n
+vote|رأی|n
+votes|آرا|n
+voters|رأی‌دهندگان|n
+proposal|پیشنهاد|n
+resolution|قطعنامه|n
+decision|تصمیم|n
+policy|سیاست|n
+policies|سیاست‌ها|n
+statement|بیانیه|n
+agreement|توافق|n
+deal|توافق|n
+negotiations|مذاکرات|n
+talks|مذاکرات|n
+bilateral|دوجانبه|a
+ceasefire|آتش‌بس|n
+war|جنگ|n
+conflict|درگیری|n
+attack|حمله|n
+attacks|حملات|n
+forces|نیروها|n
+troops|نیروهای نظامی|n
+weapons|سلاح‌ها|n
+missile|موشک|n
+rocket|راکت|n
+strike|حمله|n
+strikes|حملات|n
+peace|صلح|n
+aid|کمک|n
+refugees|پناهندگان|n
+law|قانون|n
+court|دادگاه|n
+judge|قاضی|n
+lawsuit|دادخواست|n
+investigation|تحقیق|n
+evidence|شواهد|n
+police|پلیس|n
+firefighters|آتش‌نشانان|n
+emergency|وضعیت اضطراری|n
+earthquake|زمین‌لرزه|n
+flood|سیل|n
+storm|طوفان|n
+wildfire|آتش‌سوزی جنگل|n
+disaster|سانحه|n
+hospital|بیمارستان|n
+patient|بیمار|n
+patients|بیماران|n
+people|مردم|n
+children|کودکان|n
+women|زنان|n
+men|مردان|n
+families|خانواده‌ها|n
+man|مرد|n
+woman|زن|n
+child|کودک|n
+city|شهر|n
+country|کشور|n
+countries|کشورها|n
+state|ایالت|n
+states|ایالت‌ها|n
+world|جهان|n
+region|منطقه|n
+capital|پایتخت|n
+border|مرز|n
+population|جمعیت|n
+community|جامعه|n
+economy|اقتصاد|n
+market|بازار|n
+markets|بازارها|n
+inflation|تورم|n
+recession|رکود|n
+growth|رشد|n
+rates|نرخ‌ها|n
+rate|نرخ|n
+trade|تجارت|n
+tariff|تعرفه|n
+tariffs|تعرفه‌ها|n
+export|صادرات|n
+exports|صادرات|n
+imports|واردات|n
+demand|تقاضا|n
+supply|عرضه|n
+stocks|سهام|n
+shares|سهام|n
+index|شاخص|n
+profit|سود|n
+revenue|درآمد|n
+budget|بودجه|n
+investment|سرمایه‌گذاری|n
+investors|سرمایه‌گذاران|n
+business|کسب‌وکار|n
+company|شرکت|n
+companies|شرکت‌ها|n
+firm|شرکت|n
+industry|صنعت|n
+jobs|مشاغل|n
+workers|کارگران|n
+prices|قیمت‌ها|n
+price|قیمت|n
+costs|هزینه‌ها|n
+cost|هزینه|n
+oil|نفت|n
+gas|گاز|n
+gold|طلا|n
+currency|ارز|n
+dollar|دلار|n
+dollars|دلار|n
+euro|یورو|n
+euros|یورو|n
+pound|پوند|n
+percentage|درصد|n
+percent|درصد|n
+billion|میلیارد|n
+million|میلیون|n
+thousand|هزار|n
+hundred|صد|n
+technology|فناوری|n
+phone|گوشی|n
+smartphone|گوشی هوشمند|n
+tablet|تبلت|n
+computer|رایانه|n
+laptop|لپ‌تاپ|n
+devices|دستگاه‌ها|n
+device|دستگاه|n
+chip|تراشه|n
+chips|تراشه‌ها|n
+battery|باتری|n
+charger|شارژر|n
+cable|کابل|n
+application|برنامه|n
+app|برنامه|n
+software|نرم‌افزار|n
+hardware|سخت‌افزار|n
+internet|اینترنت|n
+network|شبکه|n
+platform|سکو|n
+browser|مرورگر|n
+website|وب‌سایت|n
+server|سرور|n
+data|داده‌ها|n
+model|مدل|n
+feature|قابلیت|n
+features|قابلیت‌ها|n
+privacy|حریم خصوصی|n
+security|امنیت|n
+update|به‌روزرسانی|n
+information|اطلاعات|n
+system|سامانه|n
+users|کاربران|n
+user|کاربر|n
+science|علم|n
+scientists|دانشمندان|n
+researchers|پژوهشگران|n
+research|پژوهش|n
+study|مطالعه|n
+studies|مطالعات|n
+findings|یافته‌ها|n
+results|نتایج|n
+experiment|آزمایش|n
+telescope|تلسکوپ|n
+space|فضا|n
+galaxy|کهکشان|n
+galaxies|کهکشان‌ها|n
+planet|سیاره|n
+planets|سیاره‌ها|n
+moon|ماه|n
+earth|زمین|n
+image|تصویر|n
+images|تصاویر|n
+photo|عکس|n
+photos|عکس‌ها|n
+light|نور|n
+energy|انرژی|n
+emissions|انتشار آلاینده‌ها|n
+climate|اقلیم|n
+weather|آب‌وهوا|n
+environment|محیط‌زیست|n
+water|آب|n
+ocean|اقیانوس|n
+temperatures|دماها|n
+temperature|دما|n
+health|سلامت|n
+disease|بیماری|n
+vaccine|واکسن|n
+species|گونه|n
+animals|جانوران|n
+football|فوتبال|n
+cricket|کریکت|n
+basketball|بسکتبال|n
+tennis|تنیس|n
+volleyball|والیبال|n
+team|تیم|n
+teams|تیم‌ها|n
+match|مسابقه|n
+game|بازی|n
+games|بازی‌ها|n
+champion|قهرمان|n
+championship|قهرمانی|n
+tournament|رقابت‌ها|n
+competition|مسابقات|n
+players|بازیکنان|n
+player|بازیکن|n
+coach|مربی|n
+club|باشگاه|n
+victory|پیروزی|n
+defeat|شکست|n
+goal|گل|n
+goals|گل‌ها|n
+race|مسابقه|n
+medal|مدال|n
+season|فصل|n
+final|فینال|n
+record|رکورد|n
+news|خبرها|n
+report|گزارش|n
+reports|گزارش‌ها|n
+article|مقاله|n
+source|منبع|n
+sources|منابع|n
+event|رویداد|n
+time|زمان|n
+year|سال|n
+years|سال|n
+week|هفته|n
+weeks|هفته|n
+month|ماه|n
+months|ماه|n
+day|روز|n
+days|روز|n
+today|امروز|x
+yesterday|دیروز|x
+tomorrow|فردا|x
+already|قبلاً|x
+still|هنوز|x
+only|فقط|x
+now|اکنون|x
+nearly|نزدیک به|x
+about|دربارهٔ|p
+from|از|p
+to|به|p
+for|برای|p
+with|با|p
+without|بدون|p
+in|در|p
+on|در|p
+at|در|p
+by|به دست|p
+of|از|p
+after|پس از|p
+before|پیش از|p
+during|در طول|p
+over|دربارهٔ|p
+under|تحت|p
+across|در سراسر|p
+against|علیه|p
+through|از طریق|p
+among|در میان|p
+between|بین|p
+around|پیرامون|p
+and|و|c
+or|یا|c
+but|اما|c
+however|با این حال|c
+while|در حالی که|c
+because|زیرا|c
+although|هرچند|c
+that|که|c
+if|اگر|c
+when|هنگامی که|c
+who|که|c
+what|آنچه|c
+which|که|c
+their|آن‌ها|x
+his|او|x
+her|او|x
+they|آن‌ها|n
+it|آن|n
+he|او|n
+she|او|n
+we|ما|n
+these|این|x
+those|آن|x
+this|این|x
+the||d
+a||d
+an||d
+not|نه|x
+no|هیچ|x
+yes|بله|x
+one|یک|n
+two|دو|n
+three|سه|n
+four|چهار|n
+five|پنج|n
+six|شش|n
+seven|هفت|n
+eight|هشت|n
+nine|نه|n
+ten|ده|n
+monday|دوشنبه|n
+tuesday|سه‌شنبه|n
+wednesday|چهارشنبه|n
+thursday|پنجشنبه|n
+friday|جمعه|n
+saturday|شنبه|n
+sunday|یکشنبه|n
+january|ژانویه|n
+february|فوریه|n
+march|مارس|n
+april|آوریل|n
+june|ژوئن|n
+july|ژوئیه|n
+august|اوت|n
+september|سپتامبر|n
+october|اکتبر|n
+november|نوامبر|n
+december|دسامبر|n
+announces|اعلام می‌کند|v
+announce|اعلام می‌کنند|v
+announced|اعلام کرد|v
+has announced|اعلام کرده است|v
+have announced|اعلام کرده‌اند|v
+says|می‌گوید|v
+say|می‌گویند|v
+said|گفت|v
+has said|گفته است|v
+reported|گزارش داد|v
+has reported|گزارش داده است|v
+reports|گزارش می‌دهد|v
+releases|منتشر می‌کند|v
+released|منتشر کرد|v
+has released|منتشر کرده است|v
+have released|منتشر کرده‌اند|v
+publishes|منتشر می‌کند|v
+published|منتشر کرد|v
+launches|راه‌اندازی می‌کند|v
+launched|راه‌اندازی کرد|v
+has launched|راه‌اندازی کرده است|v
+will launch|راه‌اندازی خواهد کرد|v
+opens|باز می‌کند|v
+opened|باز کرد|v
+closes|می‌بندد|v
+closed|بست|v
+begins|آغاز می‌شود|i
+began|آغاز شد|i
+ends|پایان می‌یابد|i
+ended|پایان یافت|i
+won|برد|v
+wins|برنده می‌شود|i
+has won|برنده شده است|i
+beat|شکست داد|v
+beats|شکست می‌دهد|v
+defeated|شکست داد|v
+lost|باخت|i
+scored|به ثمر رساند|v
+played|بازی کرد|i
+voted|رأی داد|i
+votes|رأی می‌دهد|i
+approves|تصویب می‌کند|v
+approved|تصویب کرد|v
+has approved|تصویب کرده است|v
+rejected|رد کرد|v
+rejects|رد می‌کند|v
+agreed|موافقت کرد|i
+agrees|موافقت می‌کند|i
+signed|امضا کرد|v
+signs|امضا می‌کند|v
+passed|تصویب کرد|v
+passes|تصویب می‌کند|v
+decided|تصمیم گرفت|v
+announced plans|برنامه‌هایی اعلام کرد|v
+plans to|قصد دارد|c
+adopted|پذیرفت|v
+accepted|پذیرفت|v
+asked|درخواست کرد|v
+calls for|خواستار است|v
+called for|خواستار شد|v
+urged|خواست|v
+denied|تکذیب کرد|v
+confirmed|تأیید کرد|v
+confirms|تأیید می‌کند|v
+claimed|ادعا کرد|v
+claims|ادعا می‌کند|v
+warned|هشدار داد|v
+warns|هشدار می‌دهد|v
+found|یافت|v
+finds|می‌یابد|v
+estimated|برآورد کرد|v
+estimates|برآورد می‌کند|v
+sees|می‌بیند|v
+saw|دید|v
+showed|نشان داد|v
+shows|نشان می‌دهد|v
+revealed|آشکار کرد|v
+reveals|آشکار می‌کند|v
+introduced|معرفی کرد|v
+introduces|معرفی می‌کند|v
+discovered|کشف کرد|v
+discovers|کشف می‌کند|v
+described|توصیف کرد|v
+suggested|پیشنهاد کرد|v
+proposed|پیشنهاد داد|v
+predicts|پیش‌بینی می‌کند|v
+predicted|پیش‌بینی کرد|v
+cut|کاهش داد|v
+cuts|کاهش می‌دهد|v
+raised|افزایش داد|v
+raises|افزایش می‌دهد|v
+increased|افزایش یافت|i
+rose|افزایش یافت|i
+rises|افزایش می‌یابد|i
+declined|کاهش یافت|i
+decreased|کاهش یافت|i
+fell|افت کرد|i
+falls|افت می‌کند|i
+grows|رشد می‌کند|i
+grew|رشد کرد|i
+reached|رسید|i
+met|دیدار کرد|i
+visited|دیدار کرد|i
+responded|پاسخ داد|i
+won't|نخواهد|x
+will not be|نخواهد بود|v
+is not|نیست|i
+are not|نیستند|i
+was not|نبود|i
+were not|نبودند|i
+will be|خواهد بود|i
+is|است|i
+are|هستند|i
+was|بود|i
+were|بودند|i
+has|دارد|v
+have|دارند|v
+had|داشت|v
+must|باید|x
+may|ممکن است|x
+could|می‌توانست|x
+can|می‌تواند|x
+will|خواهد|x
+not yet|هنوز نه|x
+cannot|نمی‌تواند|x
+did not|انجام نداد|x
+does not|انجام نمی‌دهد|x
+have not|انجام نداده‌اند|x
+has not|انجام نداده است|x
+world cup final|فینال جام جهانی|n
+told reporters|به خبرنگاران گفت|i
+reporters|خبرنگاران|n
+has not ended|پایان نیافته است|i
+had not ended|پایان نیافته بود|i
+have not ended|پایان نیافته‌اند|i
+had ended|پایان یافته بود|i
+has ended|پایان یافته است|i
+could not|نمی‌توانست|x
+was approved|تصویب شد|i
+was not approved|تصویب نشد|i
+were approved|تصویب شدند|i
+will be held|برگزار خواهد شد|i
+was held|برگزار شد|i
+percent increase|درصد افزایش|n
