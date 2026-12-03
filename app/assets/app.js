@@ -13,11 +13,15 @@ function node(tag,text="",cls=""){
 }
 function btn(text,fn,cls=""){const b=node("button",text,cls);b.type="button";b.onclick=fn;return b;}
 const sources=new Map();
+function rebuildSources(){
+ sources.clear();
 for(const group of Object.values(catalog)){
  for(const source of group.sources){
   if(!sources.has(source.domain)||!sources.get(source.domain).feed)sources.set(source.domain,source);
  }
 }
+}
+rebuildSources();
 function storyLink(text,open,cls){
  const link=node("a",text,cls);
  link.href="#story";
@@ -213,7 +217,7 @@ const logoObserver=new IntersectionObserver(entries=>{
     if(window.requestIdleCallback)requestIdleCallback(resolve,{timeout:1000});
     else setTimeout(resolve,200);
    });
-   const pending=logoQueue.then(()=>photoQueue).then(idle).then(load);
+   const pending=logoQueue.then(idle).then(load);
    logoStates.set(domain,pending);logoQueue=pending.catch(()=>{});
   }
   logoStates.get(domain).then(address=>{
@@ -224,16 +228,20 @@ const logoObserver=new IntersectionObserver(entries=>{
  }
 });
 
+function publisherAvatar(domain,name){
+  const avatar=node("span",name.charAt(0),"avatar");
+  avatar.setAttribute("aria-hidden","true");
+  if(domain&&window.NativeNews){
+   avatar.dataset.domain=domain;logoObserver.observe(avatar);
+  }
+ return avatar;
+}
 function meta(item,linkSource=true){
  const row=node("div","","meta"), name=item.source;
  const source=sources.get(item.domain);
  if(name){
   const group=source&&linkSource?btn("",()=>openSite(source),"publisher"):node("span","","publisher");
-  const avatar=node("span",name.charAt(0),"avatar");
-  avatar.setAttribute("aria-hidden","true");
-  if(source&&window.NativeNews){
-   avatar.dataset.domain=source.domain;logoObserver.observe(avatar);
-  }
+  const avatar=publisherAvatar(item.domain,name);
   group.append(avatar,node("bdi",name));row.append(group);
  }
  const stamp=new Date(item.published);
@@ -357,8 +365,8 @@ function openSite(source){
     appendCards(list,samples,sample=>card(sample,null,()=>openDetail(sample,null),false));
     end.replaceChildren();return;
    }
-   const items=await backend.browseSite(source);
-   const more=pager(end,offset=>backend.pageCards(items,offset),result=>{
+   const items=[...await backend.browseSite(source)],reader=backend.archiveReader([source]);
+   const more=pager(end,offset=>backend.extendedPage(items,offset,reader),result=>{
     const cards=appendCards(list,result.items,item=>card(item,null,()=>openDetail(item,()=>backend.openUrlStory(item)),false));
     void fillOriginals(cards.map((post,i)=>[post.querySelector(".original-title"),result.items[i]]));
    });
@@ -541,7 +549,7 @@ function openFavorites(force=false){
 
  const key=JSON.stringify([...filters].sort());
  const categories=KhabarbinTags.categories(filters,Object.keys(catalog),topic);
- let articles;
+ let articles,reader;
  const more=pager(end,async offset=>{
   if(!articles){
    const cached=favoriteCache.get(key);
@@ -551,7 +559,11 @@ function openFavorites(force=false){
     favoriteCache.set(key,{articles,time:Date.now()});
    }
   }
-  return backend.pageCards(articles,offset);
+  if(!reader){
+   articles=[...articles];
+   reader=backend.archiveReader(categories.flatMap(section=>catalog[section].sources.map(s=>({...s,section}))),filters);
+  }
+  return backend.extendedPage(articles,offset,reader);
  },result=>{
   appendCards(list,result.items,item=>card(item,item.category));
   if(!articles.length)status.textContent="هنوز خبری برای این هشتگ‌ها پیدا نشد.";
@@ -629,7 +641,7 @@ function settings(){
 }
 function directory(){
  showPanel("directory");const area=node("div","","directory");
- $("panel").append(node("h1","منابع انگلیسی‌زبان"),node("p","برای دیدن خبرها به فارسی، یک ناشر را انتخاب کنید.","notice"),area);
+ $("panel").append(node("h1","منابع انگلیسی‌زبان"),sourceManager(),area);
  for(const [id,group] of Object.entries(catalog)){
   const d=node("details"),list=node("ul");d.open=id===topic;
   d.append(node("summary",group.label+" · "+number.format(group.sources.length)),list);
@@ -638,9 +650,23 @@ function directory(){
    const name=node("bdi",s.name);
    const nameArea=node("span");
    nameArea.append(name,node("small",newsRegions[s.region]||s.domain,"directory-subtitle"));
-   row.append(nameArea,btn("خبرهای ناشر",()=>openSite(s),"badge"));
+   const remove=btn("حذف",()=>{
+    if(sourcePrefs.custom.includes(s))sourcePrefs.custom=sourcePrefs.custom.filter(item=>item!==s);
+    else sourcePrefs.hidden.push(s.domain);
+    changeSources();
+   });
+   remove.setAttribute("aria-label","حذف "+s.name);
+   row.append(publisherAvatar(s.domain,s.name),nameArea,btn("خبرهای ناشر",()=>openSite(s),"badge"),remove);
    list.append(row);
   }area.append(d);
+ }
+ if(sourcePrefs.hidden.length){
+  const removed=node("details");
+  removed.append(node("summary","بازگرداندن ناشران حذف‌شده"));
+  for(const domain of sourcePrefs.hidden)removed.append(btn(domain,()=>{
+   sourcePrefs.hidden=sourcePrefs.hidden.filter(d=>d!==domain);changeSources();
+  }));
+  area.append(removed);
  }
 }
 $("home").onclick=$("feedlink").onclick=()=>{showPanel("");window.scrollTo(0,0);};

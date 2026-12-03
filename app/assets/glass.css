@@ -52,3 +52,10 @@ body::before{content:"";position:fixed;inset:0;background:var(--sky);z-index:-1;
 .news-loader.compact{padding:5px 12px}.compact .skeleton-picture,.compact .skeleton-byline{display:none}
 @keyframes glass-sweep{from{transform:translateX(-105%)}to{transform:translateX(105%)}}
 @media(prefers-reduced-motion:reduce){.news-loader::after{animation:none;opacity:.25}}
+
+.inner h2,.headline-link{font-size:clamp(15px,4.2vw,18px);line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+.headline-link{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.directory li{align-items:center}.directory li>span:nth-child(2){flex:1;min-width:0}
+:root[data-theme=jade]{--ink:#123b32;--nav:#194c40;--link:#195548;--muted:#406458;--paper:#c3eee0;--pane:linear-gradient(140deg,#f3fff2cb,#b5e5d4cb);--rim:#66c9ac;--mint:#bbdfce;--photo:#a4d6c3;--sky:radial-gradient(at 15% 28%,#efffd7,transparent 58%),linear-gradient(136deg,#a4dfcf,#c7f1df 45%,#69b69b)}
+:root[data-theme=sunset]{--ink:#482c30;--nav:#593337;--muted:#735451;--link:#833e34;--paper:#ffdbc9;--pane:linear-gradient(135deg,#fff1dddc,#ffd0baca);--mint:#f9d1c5;--rim:#e69c8d;--photo:#efc4b5;--sky:radial-gradient(at 75% 15%,#fff5ba,transparent 48%),linear-gradient(130deg,#f0aa9a,#ffdac0 55%,#ce8f9e)}
+:root[data-theme=plum]{color-scheme:dark;--ink:#fff5ff;--nav:#fceaff;--muted:#e3cce4;--link:#f2d5fe;--paper:#332344;--white:#4a3357;--field:#51395f;--mint:#654472;--edge:#ae92b9;--shine:#f9ddff;--rim:#cd85ca;--photo:#594064;--pane:linear-gradient(140deg,#503456eb,#362841e3);--sky:radial-gradient(at 15% 26%,#885e80,transparent 48%),linear-gradient(125deg,#36223e,#593654 65%,#302345)}

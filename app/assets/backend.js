@@ -129,6 +129,7 @@
    this.translator = new global.KhabarbinTranslator();
    this.fetchBatch = customFetcher || nativeFetchBatch;
    this.pendingFeeds = new Map();
+   this.archiveReaders=new Map();
    this.feedSnapshots = new Map();
   }
 
@@ -137,8 +138,10 @@
   }
 
   clearCache() {
+   this.pendingFeeds.clear();
    this.cache.clear();
    this.feedSnapshots.clear();
+   this.archiveReaders.clear();
   }
 
   async browseSite(source) {
@@ -154,7 +157,9 @@
     if (result.home?.body) {
      const extracted = Publishers.site(result.home.body,source,result.home.url || url);
      items = extracted.items;
+     if(extracted.next)this.cache.put("archive-html",domain,extracted.next);
      if (!items.length && extracted.feed && extracted.feed !== source.feed) {
+      this.cache.put("discovered-feed",domain,extracted.feed);
       items = await this._fetchFeeds([{...source,feed:extracted.feed}],5000).catch(()=>[]);
      }
     }
@@ -175,14 +180,19 @@
     if (saved?.length) return saved;
     throw new Error("فعلاً خبری از این ناشر دریافت نشد.");
    }
+   const history=this.cache.get("source-items",domain,7*86400)||[];
+   const byId=new Map(history.map(item=>[item.id,item]));
+   for(const item of items)byId.set(item.id,item);
+   items=[...byId.values()];
    items.sort((a,b)=>(b.published || "").localeCompare(a.published || ""));
+   items=items.slice(0,240);
    this.cache.put("source-items", domain, items);
    return items;
   }
 
   async openUrlStory(card) {
    const items = this.cache.get("source-items", card.domain, 86400) || [];
-   const raw = items.find(item=>item.id===card.id);
+   const raw = items.find(item=>item.id===card.id) || this.cache.get("archive-item",card.id,86400);
    return this._story(raw || {...card,title:card.originalTitle || ""}, card.title);
   }
 
@@ -201,7 +211,8 @@
    return Object.keys(data).flatMap(domain=>{
     const response = data[domain];
     return response?.body && byDomain[domain]
-     ? Publishers.feed(response.body,byDomain[domain],response.url || requests[domain].url) : [];
+     ? Publishers.feed(response.body,byDomain[domain],response.url || requests[domain].url,
+       next=>this.cache.put("archive-link",requests[domain].url,next)) : [];
    });
   }
 
@@ -257,7 +268,8 @@
      }
      result = editorialOrder(result,category==="regional");
     }
-    result = result.slice(0,240);
+    const enabled=new Set(this.feedGroup(category).sources.map(source=>source.domain));
+    result = result.filter(item=>enabled.has(item.domain)).slice(0,240);
     this.cache.put(this._feedType(category),category,result);
     return result;
    })();
@@ -268,7 +280,7 @@
 
   _article(category,id) {
    const current = this.feedSnapshots.get(category) || [];
-   return current.find(item=>item.id===id) ||
+   return current.find(item=>item.id===id) || this.cache.get("archive-item",id,86400) ||
     this._feedHistory(category).find(item=>item.id===id) ||
     this.cache.get("article-index",category,86400)?.[id];
   }
@@ -308,11 +320,74 @@
    return persian(translated) ? translated : "خبر: " + original;
   }
 
+  archiveReader(sources,tags=[]) {
+   const queue=[],visited=new Set(),tagger=global.KhabarbinTags,rules=tagger.rules(tags);
+   const {onPublisher,publisherDomains,Publishers}=global.KhabarbinPublishers;
+   const enqueue=(source,url,html,hosts)=>{
+    if(!url||visited.has(url)||!onPublisher(url,hosts))return;
+    visited.add(url);queue.push({source,url,html,hosts});
+   };
+   for(const source of sources){
+    const feed=source.feed||this.cache.get("discovered-feed",source.domain,86400);
+    const hosts=publisherDomains(source.domain);
+    if(feed)hosts.push(new URL(feed).hostname);
+    const cursor=feed&&this.cache.get("archive-link",feed,86400);
+    if(cursor)enqueue(source,cursor,false,hosts);
+    else enqueue(source,this.cache.get("archive-html",source.domain,86400),true,hosts);
+   }
+   return {queue,read:async seen=>{
+    const batch=queue.splice(0,4);
+    const requests=Object.fromEntries(batch.map((entry,i)=>[String(i),{url:entry.url,domains:entry.hosts}]));
+    let responses;
+    try{responses=await this.fetchBatch(requests,7000);}
+    catch(e){queue.unshift(...batch);throw e;}
+    if(!Object.keys(responses).length){queue.unshift(...batch);throw new Error("دریافت صفحهٔ قدیمی‌تر ممکن نشد.");}
+    const fresh=[];
+    for(const [i,entry] of batch.entries()){
+     const response=responses[String(i)];
+     if(!response?.body)continue;
+     let next="",rows;
+     if(entry.html){
+      const page=Publishers.site(response.body,entry.source,response.url||entry.url);
+      rows=page.items;next=page.next;
+     }else rows=Publishers.feed(response.body,entry.source,response.url||entry.url,value=>{next=value;});
+     const unique=rows.filter(item=>!seen.has(item.id));
+     if(unique.length)enqueue(entry.source,next,entry.html,entry.hosts);
+     for(let item of unique){
+      if(seen.has(item.id))continue;
+      seen.add(item.id);
+      if(entry.source.section==="weekend"){
+       item=weekendArticle(item,entry.source.curated);
+       if(!item)continue;
+      }
+      if(tags.length){
+       const search=[item.title,item.excerpt,item.source].join(" ");
+       if(!tagger.matches(search,rules)&&!(this.translator.loaded&&tagger.matches(this.translator.translate(item.title),rules)))continue;
+      }
+      item={...item,category:entry.source.section};
+      this.cache.put("archive-item",item.id,item);fresh.push(item);
+     }
+    }
+    return fresh.sort((a,b)=>b.published.localeCompare(a.published));
+   }};
+  }
+
+  async extendedPage(all,offset,reader){
+   if(!reader.seen)reader.seen=new Set(all.map(item=>item.id));
+   for(let pass=0;pass<3&&offset>=all.length&&reader.queue.length;pass++)all.push(...await reader.read(reader.seen));
+   const page=await this.pageCards(all,offset);
+   if(page.next===null&&reader.queue.length)page.next=all.length;
+   return page;
+  }
+
   async headlines(category, refresh = false, offset = 0) {
    if (!this.hasCategory(category)) throw new Error("بخش پیدا نشد.");
-   const all = (offset > 0 && this.feedSnapshots.get(category)) || await this._recent(category,refresh);
-   if (offset === 0) this.feedSnapshots.set(category,all);
-   return this.pageCards(all,offset);
+   const all = (offset > 0 && this.feedSnapshots.get(category)) || [...await this._recent(category,refresh)];
+   if (offset === 0 || !this.archiveReaders.has(category)){
+    this.feedSnapshots.set(category,all);
+    this.archiveReaders.set(category,this.archiveReader(this.feedGroup(category).sources.map(s=>({...s,section:category}))));
+   }
+   return this.extendedPage(all,offset,this.archiveReaders.get(category));
   }
 
   async pageCards(all, offset) {
@@ -417,12 +492,43 @@
    };
   }
 
+  async _persianBody(paragraphs) {
+   // Leave names inside Persian prose alone. Translate English sentences and
+   // longer English passages even when the WebView translated their neighbors.
+   const untranslated = text=>/[A-Za-z]{2}/.test(text) &&
+    (!/[\u0600-\u06ff]/.test(text) || /(?:[A-Za-z][A-Za-z’'-]*[ ,;:]+){5}[A-Za-z]/.test(text));
+   const parts=paragraphs.map(text=>String(text).match(/[^.!?؟。\n]+[.!?؟。]*|[.!?؟。]+/gu)||[]);
+   const pending=[];
+   for(const sentences of parts){
+    for(let i=0;i<sentences.length;i++){
+     if(!untranslated(sentences[i]))continue;
+     const chunks=sentences[i].match(/.{1,900}(?:\s+|$)|.{1,900}/gs)||[];
+     pending.push({sentences,i,chunks});
+    }
+   }
+   const chunks=pending.flatMap(entry=>entry.chunks);
+   const translated=[];
+   for(let i=0;i<chunks.length;i+=6){
+    const batch=await this.translator.translateBatch(chunks.slice(i,i+6));
+    if(batch.texts.length!==Math.min(6,chunks.length-i)||!batch.texts.every(t=>t.trim() && !untranslated(t)))
+     throw new Error("ترجمهٔ بخشی از متن کامل نشد. دوباره تلاش کنید.");
+    translated.push(...batch.texts);
+   }
+   if(!pending.length)return paragraphs;
+   let index=0;
+   for(const entry of pending){
+    entry.sentences[entry.i]=translated.slice(index,index+entry.chunks.length).join(" ");
+    index+=entry.chunks.length;
+   }
+   return parts.map(sentences=>sentences.map(s=>s.trim()).join(" "));
+  }
+
   async _story(item, fallbackTitle = "") {
    const { persian, photoUrls, sha256 } = global.KhabarbinPublishers;
    const { id } = item;
    const cfg = this.translator.getConfig();
    if (cfg.engine === "hidden" && item.url) {
-    const cachedHidden = this.cache.get("hidden-story", id, 1800);
+    const cachedHidden = this.cache.get("hidden-story-fa2", id, 1800);
     if (cachedHidden) {
      const info = this._readingInfo(item,cachedHidden.body,cachedHidden.coverage);
      return {...cachedHidden,...info,originalTitle:item.title,region:item.region};
@@ -435,11 +541,11 @@
        this._ensurePersianTitle(hiddenRes.title || fallbackTitle, item.title),
        photoUrls([...(hiddenRes.photos || []), ...(item.photos || [])])
       ),
-      body: hiddenRes.body,
+      body: await this._persianBody(hiddenRes.body),
       coverage: "full"
      };
      Object.assign(fullStory,this._readingInfo(item,fullStory.body,fullStory.coverage));
-     this.cache.put("hidden-story", id, fullStory);
+     this.cache.put("hidden-story-fa2", id, fullStory);
      return fullStory;
     }
    }
@@ -457,33 +563,13 @@
     coverage = original.length >= 240 ? "full" : "excerpt";
    }
 
-   const key = "story" + id + sha256(item.title + "\n" + fallbackTitle + "\n" + original);
+   const key = "story-fa2" + id + sha256(item.title + "\n" + fallbackTitle + "\n" + original);
    const engine = this.translator.activeEngine();
    const result = await this.cache.memoAsync(engine, key, async () => {
     const paragraphs = original.split(/\r?\n/).map(p => p.trim()).filter(Boolean);
-    if (this.translator.useNeural()) {
-     const batch = await this.translator.translateBatch([item.title, ...paragraphs]);
-     if (batch.engine !== "rules-v1") {
-      return {
-       title: fallbackTitle || this._ensurePersianTitle(batch.texts[0] || "", item.title),
-       body: batch.texts.slice(1).filter(Boolean)
-      };
-     }
-    }
-    await this.translator.ensureLoaded();
-    const body = [];
-    let unknown = 0;
-    let converted = 0;
-    for (const paragraph of paragraphs) {
-     const part = this.translator.passage(paragraph);
-     unknown += part.unknown;
-     converted += part.translated;
-     if (part.text !== "") body.push(part.text);
-    }
-    if (unknown >= 4 && unknown / Math.max(1, unknown + converted) >= 0.16) {
-     body.unshift("یادداشت ترجمه: نام‌ها و واژه‌های ناشناخته با املای گزارش اصلی آمده‌اند.");
-    }
-    return { title: fallbackTitle || this._ensurePersianTitle(this.translator.translate(item.title), item.title), body };
+    const body=await this._persianBody(paragraphs);
+    const title=fallbackTitle || (await this.translator.translateBatch([item.title])).texts[0];
+    return {title:this._ensurePersianTitle(title,item.title),body};
    });
 
    const baseItem = this._publicItem(item, result.title, photoUrls([...(page.photos || []), ...(item.photos || [])]));

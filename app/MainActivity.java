@@ -157,8 +157,13 @@ public final class MainActivity extends Activity {
     }
 
     private static byte[] downloadLogo(String domain) {
-        String url = "https://" + domain + "/favicon.ico";
-        List<String> allowed = Collections.singletonList(domain);
+        byte[] icon = fetchLogo("https://" + domain + "/favicon.ico", Collections.singletonList(domain));
+        if (icon != null) return icon;
+        return fetchLogo("https://www.google.com/s2/favicons?sz=64&domain=" + domain,
+            Arrays.asList("google.com","gstatic.com","googleusercontent.com"));
+    }
+
+    private static byte[] fetchLogo(String url, List<String> allowed) {
         for (int hop = 0; hop < 3 && onPublisher(url, allowed); hop++) {
             HttpURLConnection conn = null;
             try {
@@ -378,7 +383,7 @@ public final class MainActivity extends Activity {
             + "var joined=best.join(' ');"
             + "var hasFa=/[\\u0600-\\u06FF]/.test(title+' '+joined);"
             + "if(!hasFa||bestLen<60)return JSON.stringify({ok:false,error:'متن فارسی کافی از صفحه استخراج نشد.'});"
-            + "return JSON.stringify({ok:true,title:title,body:best.slice(0,80),photos:photos.slice(0,12)});"
+            + "return JSON.stringify({ok:true,title:title,body:best,photos:photos.slice(0,12)});"
             + "}catch(e){return JSON.stringify({ok:false,error:String(e)});}"
             + "})();";
     }

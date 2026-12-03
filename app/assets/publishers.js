@@ -257,7 +257,7 @@
  }
 
  const Publishers = {
-  feed(xml, source, base) {
+  feed(xml, source, base, onNext) {
    if (!xml || /<!\s*(DOCTYPE|ENTITY)/i.test(xml)) return [];
    if (typeof DOMParser === "undefined") return [];
    const cleaned = String(xml).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
@@ -274,6 +274,17 @@
    }
    if (/^(fa|per|prs)/i.test(language)) return [];
 
+   if(onNext){
+    const channel=childByLocalNames(root,["channel"])[0]||root;
+    const link=childByLocalNames(channel,["link"]).find(el=>el.getAttribute("rel")==="next");
+    let next=httpsUrl(link?.getAttribute("href")||"",base);
+    if(!next && /wordpress/i.test(firstChildText(channel,["generator"]))){
+     const page=new URL(base);
+     const index=Number(page.searchParams.get("paged")||1);
+     if(Number.isInteger(index)&&index>0&&index<1000){page.searchParams.set("paged",String(index+1));next=page.href;}
+    }
+    onNext(next);
+   }
    let entries = childByLocalNames(root, ["entry", "item"]);
    if (!entries.length) {
     const channels = childByLocalNames(root, ["channel"]);
@@ -283,7 +294,7 @@
    }
 
    const articles = [];
-   for (const item of entries.slice(0, 30)) {
+   for (const item of entries.slice(0, 100)) {
     let url = "";
     for (const link of childByLocalNames(item, ["link"])) {
      const rel = link.getAttribute("rel") || "";
@@ -368,7 +379,9 @@
     });
     if (found.size >= 30) break;
    }
-   return {items:[...found.values()],feed};
+   const nextLink=doc.querySelector('link[rel~="next"][href],a[rel~="next"][href]');
+   const next=httpsUrl(nextLink?.getAttribute("href")||"",base);
+   return {items:[...found.values()],feed,next:onPublisher(next,domains)?next:""};
   },
 
   page(raw, base) {

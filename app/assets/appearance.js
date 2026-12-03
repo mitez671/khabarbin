@@ -1,14 +1,14 @@
 "use strict";
 
 const appearance = {
- theme: {ice:"آبی یخی",indigo:"آبی و بنفش"},
+ theme: {ice:"آبی یخی",indigo:"آبی و بنفش",jade:"سبز یشمی",sunset:"غروب مرجانی",plum:"آلویی و یاسی"},
  motion: {glide:"لغزش نرم",fade:"محو شدن",zoom:"بزرگ‌نمایی ملایم",none:"بدون افکت"}
 };
 function applyAppearance(key,value){
  const root=document.documentElement;
  const options=appearance[key];
  root.dataset[key]=Object.prototype.hasOwnProperty.call(options,value)?value:Object.keys(options)[0];
- if(key==="theme")document.querySelector('meta[name="theme-color"]').content=root.dataset.theme==="ice"?"#b5dfef":"#131845";
+ if(key==="theme")document.querySelector('meta[name="theme-color"]').content=({ice:"#b5dfef",indigo:"#131845",jade:"#c3eee0",sunset:"#ffdbc9",plum:"#332344"})[root.dataset.theme];
 }
 for(const key of Object.keys(appearance))applyAppearance(key,localStorage.getItem("appearance-"+key));
 
