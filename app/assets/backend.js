@@ -133,7 +133,7 @@
   }
 
   hasCategory(category) {
-   return Boolean(this.catalog && Object.prototype.hasOwnProperty.call(this.catalog, category));
+   return Boolean(this.feedGroup(category));
   }
 
   clearCache() {
@@ -205,18 +205,60 @@
    });
   }
 
+  feedGroup(category) {
+   const [key,region,...extra] = String(category).split(":");
+   if (extra.length || !Object.prototype.hasOwnProperty.call(this.catalog,key)) return null;
+   const group = this.catalog[key];
+   if (region===undefined) return group;
+   if (key!=="regional" || !Object.prototype.hasOwnProperty.call(newsRegions,region)) return null;
+   return {...group,sources:group.sources.filter(source=>source.region===region)};
+  }
+
+  _feedType(category) {
+   return category==="weekend"?"weekend-feed":"feed-v2";
+  }
+
+  _feedHistory(category) {
+   const seconds = category==="weekend"?45*86400:86400;
+   return this.cache.get(this._feedType(category),category,seconds) ||
+    this.cache.get("feed",category,86400) || [];
+  }
+
+  async _readEditorial(category, group, timeoutMs) {
+   const { sources } = group;
+   const rotation = this.cache.get("editorial-rotation",category,86400) || 0;
+   const batch = editorialBatch(category,sources,rotation);
+   this.cache.put("editorial-rotation",category,rotation+1);
+   const endpoint = timeoutMs || 13000;
+   const rows = await this._fetchFeeds(batch,endpoint);
+   if (category !== "weekend") return rows;
+   const curated = new Map(batch.map(source=>[source.domain,source.curated]));
+   return rows.map(item=>weekendArticle(item,curated.get(item.domain))).filter(Boolean);
+  }
+
   async _recent(category, refresh = false, timeoutMs) {
-   const cached = this.cache.get("feed-v2",category,480);
+   const cached = this.cache.get(this._feedType(category),category,480);
    if (!refresh && Array.isArray(cached)) return cached;
    if (!refresh && this.pendingFeeds.has(category)) return this.pendingFeeds.get(category);
    const load = (async ()=>{
-    const articles = await this._fetchFeeds(this.catalog[category].sources,timeoutMs);
-    const previous = this.cache.get("feed-v2",category,86400) || this.cache.get("feed",category,86400) || [];
+    const group = this.feedGroup(category);
+    const editorial = group.sources[0]?.editorial;
+    const articles = editorial ? await this._readEditorial(category,group,timeoutMs)
+     : await this._fetchFeeds(group.sources,timeoutMs);
+    const previous = this._feedHistory(category);
     if (!articles.length) return previous;
     const unique = new Map(articles.map(item=>[item.id,item]));
     for (const item of previous) if (!unique.has(item.id)) unique.set(item.id,item);
-    const result = [...unique.values()].sort((a,b)=>b.published.localeCompare(a.published)).slice(0,240);
-    this.cache.put("feed-v2",category,result);
+    let result = [...unique.values()].sort((a,b)=>b.published.localeCompare(a.published));
+    if (editorial) {
+     if (category==="weekend") {
+      const oldest = new Date(Date.now()-45*86400000).toISOString();
+      result = result.filter(item=>!item.published || item.published>=oldest);
+     }
+     result = editorialOrder(result,category==="regional");
+    }
+    result = result.slice(0,240);
+    this.cache.put(this._feedType(category),category,result);
     return result;
    })();
    this.pendingFeeds.set(category,load);
@@ -227,7 +269,7 @@
   _article(category,id) {
    const current = this.feedSnapshots.get(category) || [];
    return current.find(item=>item.id===id) ||
-    this.cache.get("feed-v2",category,86400)?.find(item=>item.id===id) ||
+    this._feedHistory(category).find(item=>item.id===id) ||
     this.cache.get("article-index",category,86400)?.[id];
   }
 
@@ -257,7 +299,8 @@
   }
 
   _publicItem(item, title, photos) {
-   return { id:item.id,url:item.url,domain:item.domain,source:item.source,title,originalTitle:item.title,published:item.published,photos };
+   return {id:item.id,url:item.url,domain:item.domain,source:item.source,title,originalTitle:item.title,
+    published:item.published,photos,region:item.region,readingKind:item.readingKind,readingMinutes:item.readingMinutes};
   }
 
   _ensurePersianTitle(translated, original) {
@@ -316,7 +359,9 @@
   async favoriteArticles(categories, tags, refresh = false) {
    const tagger = global.KhabarbinTags, compiled = tagger.rules(tags);
    const translatedSearch = tags.some(tag=>/[\u0600-\u06ff]/u.test(tag));
-   const batches = await Promise.allSettled(categories.map(category=>this._recent(category,refresh,12000)));
+   const batches = await Promise.allSettled(categories.map(category=>
+    this.catalog[category]?.sources[0]?.editorial
+     ? this._feedHistory(category) : this._recent(category,refresh,12000)));
    if (batches.every(result=>result.status==="rejected")) throw new Error("دریافت خبرهای مرتبط ممکن نشد.");
    if (translatedSearch) await this.translator.ensureLoaded().catch(()=>{});
    const matches = new Map();
@@ -363,13 +408,25 @@
    return this._story(item);
   }
 
+  _readingInfo(item,body,coverage) {
+   if (!item.readingKind) return {coverage};
+   const minutes = coverage==="full" ? readingMinutes(body.join(" ")) : 0;
+   return {
+    readingKind:item.readingKind,readingMinutes:minutes,
+    coverage:coverage==="full" && !minutes && item.readingKind!=="photo" ? "excerpt" : coverage
+   };
+  }
+
   async _story(item, fallbackTitle = "") {
    const { persian, photoUrls, sha256 } = global.KhabarbinPublishers;
    const { id } = item;
    const cfg = this.translator.getConfig();
    if (cfg.engine === "hidden" && item.url) {
     const cachedHidden = this.cache.get("hidden-story", id, 1800);
-    if (cachedHidden) return {...cachedHidden,originalTitle:item.title};
+    if (cachedHidden) {
+     const info = this._readingInfo(item,cachedHidden.body,cachedHidden.coverage);
+     return {...cachedHidden,...info,originalTitle:item.title,region:item.region};
+    }
     const hiddenRes = await nativeHiddenPage(item.url);
     if (hiddenRes && hiddenRes.ok && Array.isArray(hiddenRes.body) && hiddenRes.body.length) {
      const fullStory = {
@@ -381,6 +438,7 @@
       body: hiddenRes.body,
       coverage: "full"
      };
+     Object.assign(fullStory,this._readingInfo(item,fullStory.body,fullStory.coverage));
      this.cache.put("hidden-story", id, fullStory);
      return fullStory;
     }
@@ -429,7 +487,7 @@
    });
 
    const baseItem = this._publicItem(item, result.title, photoUrls([...(page.photos || []), ...(item.photos || [])]));
-   return { ...baseItem, body: result.body, coverage };
+   return {...baseItem,body:result.body,...this._readingInfo(item,result.body,coverage)};
   }
 
 

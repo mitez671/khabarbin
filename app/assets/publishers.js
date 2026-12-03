@@ -296,6 +296,7 @@
     const [excerpt, excerptPhotos] = fragment(firstChildText(item, ["description", "summary"]), url);
     const [full, bodyPhotos] = fragment(firstChildText(item, ["encoded", "content"]), url);
     if (!title || !url || persian(title) || persian(excerpt)) continue;
+    if (source.editorial && !onPublisher(url,publisherDomains(source.domain))) continue;
 
     const photos = [];
     const allNodes = item.getElementsByTagName("*");
@@ -315,6 +316,8 @@
     const parsedTime = rawDate ? Date.parse(rawDate) : NaN;
     const published = Number.isNaN(parsedTime) ? "" : new Date(parsedTime).toISOString().replace(/\.\d{3}Z$/, "Z");
 
+    const labels = source.editorial ? childByLocalNames(item,["category"]).slice(0,12)
+     .map(category=>normalizeText(category.getAttribute("term") || category.textContent).slice(0,90)).filter(Boolean) : [];
     articles.push({
      id: sha256Prefix20(url),
      url,
@@ -324,7 +327,8 @@
      excerpt: excerpt.slice(0, 2200),
      full: full.slice(0,16000),
      photos: photoUrls([...photos, ...excerptPhotos, ...bodyPhotos]),
-     published
+     published,
+     ...(source.editorial?{labels,region:source.region || ""}:{})
     });
    }
    return articles;

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const number=new Intl.NumberFormat("fa-IR");
 const dates=new Intl.DateTimeFormat("fa-IR",{year:"numeric",month:"short",day:"numeric",timeZone:"Asia/Tehran"});
-let topic="science", panel="", epoch=0, gallery=null, before=0, panelBack=null;
+let topic="science", activeRegion="", panel="", epoch=0, gallery=null, before=0, panelBack=null;
 let busy=false, feedPager=null;
 const cache=new Map(), favoriteCache=new Map();
 const backend=new window.KhabarbinBackend(catalog);
@@ -15,7 +15,7 @@ function btn(text,fn,cls=""){const b=node("button",text,cls);b.type="button";b.o
 const sources=new Map();
 for(const group of Object.values(catalog)){
  for(const source of group.sources){
-  if(source.feed||!sources.has(source.domain))sources.set(source.domain,source);
+  if(!sources.has(source.domain)||!sources.get(source.domain).feed)sources.set(source.domain,source);
  }
 }
 function storyLink(text,open,cls){
@@ -239,6 +239,15 @@ function meta(item,linkSource=true){
  if(item.published&&!Number.isNaN(stamp.valueOf()))row.append(node("time",dates.format(stamp)));return row;
 }
 
+const readingLabels={report:"گزارش",interview:"مصاحبه",essay:"جستار",photo:"روایت تصویری"};
+function editorialMeta(item){
+ const region=newsRegions[item.region], format=readingLabels[item.readingKind];
+ const pieces=[region,format,item.readingMinutes?number.format(item.readingMinutes)+" دقیقه مطالعه":""].filter(Boolean);
+ const line=node("p",pieces.join(" · "),"editorial-meta");
+ line.hidden=!pieces.length;
+ return line;
+}
+
 function setOriginal(line,item){
  const original=(item.originalTitle||"").trim();
  line.textContent=original;
@@ -306,7 +315,7 @@ function renderStoryView(article,item,loaderFn){
  function renderHeader(result){
   title.textContent=result.title;
   setOriginal(original,{title:result.title,originalTitle:item.originalTitle||result.originalTitle});
-  info.replaceChildren(meta(result));
+  info.replaceChildren(meta(result),editorialMeta({...item,...result}));
   const galleryView=storyGallery(result);pics.replaceChildren();
   if(galleryView)pics.append(galleryView);
  }
@@ -364,7 +373,7 @@ function card(item,category,open=()=>openStory(category,item),linkSource=true){
  placeholderPhoto(post,item,open);
  const content=node("div","","inner"),title=node("h2");
  title.append(storyLink(item.title,open,"headline-link"));
- content.append(title,originalLine(item));
+ content.append(editorialMeta(item),title,originalLine(item));
  post.append(content);return post;
 }
 
@@ -421,18 +430,21 @@ function pager(end,fetchPage,render,isCurrent=()=>true){
 }
 async function refresh(force=false){
  if(force&&busy)return;
- const seq=++epoch,category=topic,feed=$("cards"),demo=isDemo();
+ const section=topic,category=section==="regional"&&activeRegion?section+":"+activeRegion:section;
+ const seq=++epoch,feed=$("cards"),demo=isDemo();
  if(!panel)resetPhotoQueue();
- $("topic-title").textContent=catalog[category].label;
- for(const b of $("topics").children)b.setAttribute("aria-pressed",b.dataset.id===category);
+ $("topic-title").textContent=catalog[section].label;
+ $("region-filter").hidden=section!=="regional";
+ for(const b of $("region-filter").children)b.setAttribute("aria-pressed",b.dataset.region===activeRegion);
+ for(const b of $("topics").children)b.setAttribute("aria-pressed",b.dataset.id===section);
  if(feedPager)feedPager.stop();
  $("more").replaceChildren();busy=force;$("refresh").disabled=force;$("pull").hidden=!force;
  if(force)$("pull").textContent=demo?"آرشیو تازه شد":"در حال دریافت و ترجمهٔ خبرها…";
  try{
   if(demo){
-   const sample=archive[category];
-   const cards=[card(sample,category)];
-   feed.replaceChildren(...cards);
+   const sample=archive[section];
+   const cards=sample?[card(sample,section)]:[];
+   feed.replaceChildren(...(cards.length?cards:[node("p","برای دیدن خبرهای این بخش، خوراک زنده را در تنظیمات فعال کنید.","notice")]));
    if(!panel)queueCardPhotos(cards);
    return;
   }
@@ -555,7 +567,7 @@ function settings(){
  const cfg=backend.translator.getConfig();
  const aiBox=node("div","","form");
  aiBox.append(node("h2","موتور ترجمه"));
- aiBox.append(node("p","در حالت پیش‌فرض، خبرها و کل ۲۵۰ سایت بخش «منابع» در یک وب‌ویو مخفی با موتور ترجمهٔ کروم (translate.goog) به فارسی تبدیل می‌شوند و نیازی به کلید API نیست."));
+ aiBox.append(node("p","در حالت پیش‌فرض، متن خبرها در وب‌ویو مخفی به فارسی ترجمه می‌شود. این حالت نیازی به کلید API ندارد."));
 
  const engineSel=document.createElement("select");
  engineSel.style.cssText="display:block;width:100%;border:1px solid var(--line);padding:8px;border-radius:6px;margin-top:3px;background:white";
@@ -618,13 +630,16 @@ function settings(){
 }
 function directory(){
  showPanel("directory");const area=node("div","","directory");
- $("panel").append(node("h1","۲۵۰ وب‌سایت انگلیسی‌زبان"),node("p","برای دیدن خبرها به فارسی، یک ناشر را انتخاب کنید.","notice"),area);
+ $("panel").append(node("h1","منابع انگلیسی‌زبان"),node("p","برای دیدن خبرها به فارسی، یک ناشر را انتخاب کنید.","notice"),area);
  for(const [id,group] of Object.entries(catalog)){
   const d=node("details"),list=node("ul");d.open=id===topic;
   d.append(node("summary",group.label+" · "+number.format(group.sources.length)),list);
   for(const s of group.sources){
    const row=node("li");
-   row.append(node("bdi",s.domain),btn("خبرهای ناشر",()=>openSite(sources.get(s.domain)),"badge"));
+   const name=node("bdi",s.name);
+   const nameArea=node("span");
+   nameArea.append(name,node("small",newsRegions[s.region]||s.domain,"directory-subtitle"));
+   row.append(nameArea,btn("خبرهای ناشر",()=>openSite(s),"badge"));
    list.append(row);
   }area.append(d);
  }
@@ -635,8 +650,12 @@ $("favorites").onclick=()=>openFavorites();
 for(const [id,group] of Object.entries(catalog)){
  const b=btn(group.label,()=>{topic=id;refresh();});b.dataset.id=id;$("topics").append(b);
 }
+for(const [id,label] of [["","همهٔ مناطق"],...Object.entries(newsRegions)]){
+ const filter=btn(label,()=>{activeRegion=id;refresh();});
+ filter.dataset.region=id;$("region-filter").append(filter);
+}
 let pull=null,swipe;
-window.addEventListener("touchstart",e=>{if(!panel&&!gallery&&window.scrollY===0&&!busy&&e.touches.length===1&&!e.target.closest("#topics,.bottom")){
+window.addEventListener("touchstart",e=>{if(!panel&&!gallery&&window.scrollY===0&&!busy&&e.touches.length===1&&!e.target.closest("#topics,#region-filter,.bottom")){
  const p=e.touches[0];pull={x:p.clientX,y:p.clientY,ready:false};
 }},{passive:true});
 window.addEventListener("touchmove",e=>{

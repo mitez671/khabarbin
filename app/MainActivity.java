@@ -36,6 +36,7 @@ public final class MainActivity extends Activity {
     private static final long BATCH_DEADLINE_MS = 32_000L;
     private static final long PRUNE_INTERVAL_MS = 3_600_000L;
     private static final long PRUNE_AGE_MS = 172_800_000L;
+    private static final long WEEKEND_ARCHIVE_AGE_MS = 45L * 86_400_000L;
     private static final long HIDDEN_TIMEOUT_MS = 15_000L;
     private static final long HIDDEN_SETTLE_MS = 1_300L;
     private static final Pattern CHARSET_PATTERN = Pattern.compile("charset\\s*=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
@@ -949,9 +950,10 @@ public final class MainActivity extends Activity {
         } catch (IOException ignored) {}
         File[] files = newsCacheDir.listFiles();
         if (files == null) return;
-        long cutoff = now - PRUNE_AGE_MS;
         for (File f : files) {
-            if (f.getName().endsWith(".json") && f.lastModified() < cutoff) f.delete();
+            String name = f.getName();
+            long age = name.startsWith("weekend-feed-") ? WEEKEND_ARCHIVE_AGE_MS : PRUNE_AGE_MS;
+            if (name.endsWith(".json") && f.lastModified() < now - age) f.delete();
         }
     }
 

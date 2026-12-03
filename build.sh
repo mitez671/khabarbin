@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/classes" "$stage/dex"
 python3 server/catalog.py
 "$sdk/aapt2" compile --dir app/res -o "$stage/res.zip"
-"$sdk/aapt2" link -I "$jar" --manifest app/AndroidManifest.xml --version-name 0.7.1 --version-code 10 \
+"$sdk/aapt2" link -I "$jar" --manifest app/AndroidManifest.xml --version-name 0.8.0 --version-code 11 \
     -A app/assets -o "$stage/app.apk" "$stage/res.zip"
 if [[ -n "${JAVA_COMPILER_JAR:-}" ]];then
     java -jar "$JAVA_COMPILER_JAR" -source 8 -target 8 -proc:none -classpath "$jar" -d "$stage/classes" app/MainActivity.java
