@@ -30,12 +30,13 @@ function showPanel(kind,back=()=>showPanel("")){
  const returning=panel&&!kind;
  if(panel||kind)resetPhotoQueue();
  if(!panel&&kind)before=window.scrollY;
+ $("topics").hidden=!!kind;
  panel=kind;panelBack=kind?back:null;$("refresh").hidden=!!kind&&kind!=="tags";$("feed").hidden=!!kind;$("panel").hidden=!kind;$("panel").replaceChildren();
  for(const [id,current] of [["feedlink",!kind],["favorites",kind==="tags"],["directory",kind==="directory"]]){
   if(current)$(id).setAttribute("aria-current","page");else $(id).removeAttribute("aria-current");
  }
  if(kind)window.scrollTo(0,0);
- else if(returning){window.scrollTo(0,before);queueCardPhotos($("cards").children);}
+ else if(returning){window.scrollTo(0,before);queueCardPhotos($("cards").children);animateNews($("feed"));}
 }
 function restoreCurrentView(){
  if(!panel)return ()=>showPanel("");
@@ -326,7 +327,7 @@ function renderStoryView(article,item,loaderFn){
    ...(result.body?.length?result.body:["متن خبر در دسترس نیست."]).map(p=>node("p",p)));
  }
  if(!loaderFn){renderStory(item);return;}
- const load=()=>{body.replaceChildren(node("p","در حال بارگذاری و ترجمهٔ فارسی صفحه در پس‌زمینه…","notice"));
+ const load=()=>{body.replaceChildren(newsLoader(true));
   loaderFn().then(result=>{if(article.isConnected)renderStory(result);}).catch(e=>
    body.replaceChildren(node("p",e.message,"notice"),btn("تلاش دوباره",load)));};
  renderHeader(item);load();
@@ -338,7 +339,7 @@ function openStory(category,item){
 function openDetail(item,load){
  showPanel("story",restoreCurrentView());
  const article=node("article","","detail");
- $("panel").append(article);
+ $("panel").append(article);animateNews(article);
  renderStoryView(article,item,load);
 }
 function openSite(source){
@@ -349,8 +350,7 @@ function openSite(source){
  list.id="site-cards";
  $("panel").append(title,list,end);
  const load=async()=>{
-  status.textContent="در حال دریافت و ترجمهٔ خبرهای ناشر…";
-  end.replaceChildren(status);
+  end.replaceChildren(newsLoader());
   try{
    const samples=Object.values(archive).filter(item=>item.domain===source.domain);
    if(isDemo()&&samples.length){
@@ -363,18 +363,18 @@ function openSite(source){
     void fillOriginals(cards.map((post,i)=>[post.querySelector(".original-title"),result.items[i]]));
    });
    more.start();
-  }catch(e){status.textContent=e.message;end.append(btn("تلاش دوباره",load));}
+  }catch(e){status.textContent=e.message;end.replaceChildren(status,btn("تلاش دوباره",load));}
  };
  void load();
 }
 
 function card(item,category,open=()=>openStory(category,item),linkSource=true){
  const post=node("article","","card");post.dataset.id=item.id||"";post.append(meta(item,linkSource));
- placeholderPhoto(post,item,open);
+
  const content=node("div","","inner"),title=node("h2");
  title.append(storyLink(item.title,open,"headline-link"));
  content.append(editorialMeta(item),title,originalLine(item));
- post.append(content);return post;
+ post.append(content);placeholderPhoto(post,item,open);enteringNews.observe(post);return post;
 }
 
 function appendCards(list,items,makeCard){
@@ -405,7 +405,7 @@ function pager(end,fetchPage,render,isCurrent=()=>true){
  const load=async()=>{
   if(!isCurrent()||busy||offset===null)return;
   paginationObserver.unobserve(sentinel);
-  busy=true;feedback.replaceChildren(node("p","در حال دریافت و ترجمهٔ خبرها…","notice"));
+  busy=true;feedback.replaceChildren(newsLoader());
   try{
    const result=await fetchPage(offset);
    if(!isCurrent())return;
@@ -439,7 +439,7 @@ async function refresh(force=false){
  for(const b of $("topics").children)b.setAttribute("aria-pressed",b.dataset.id===section);
  if(feedPager)feedPager.stop();
  $("more").replaceChildren();busy=force;$("refresh").disabled=force;$("pull").hidden=!force;
- if(force)$("pull").textContent=demo?"آرشیو تازه شد":"در حال دریافت و ترجمهٔ خبرها…";
+ if(force)$("pull").replaceChildren(demo?"آرشیو تازه شد":newsLoader(true));
  try{
   if(demo){
    const sample=archive[section];
@@ -450,7 +450,7 @@ async function refresh(force=false){
   }
   const cacheKey=backend.translator.activeEngine()+":"+category,cached=cache.get(cacheKey);
   const valid=cached&&Date.now()-cached.time<480000;
-  if(!force&&!valid)feed.replaceChildren(node("p","در حال دریافت و ترجمهٔ خبرها…","notice"));
+  if(!force&&!valid)feed.replaceChildren(newsLoader());
   const result=!force&&valid?cached.result:await backend.headlines(category,force);
   if(seq!==epoch)return;
   const cards=result.items.map(item=>card(item,category));
@@ -562,7 +562,7 @@ function openFavorites(force=false){
 function settings(){
  showPanel("settings",restoreCurrentView());
  const panelEl=$("panel");
- panelEl.append(node("h1","تنظیمات برنامه"));
+ panelEl.append(node("h1","تنظیمات برنامه"),appearanceSettings());
 
  const cfg=backend.translator.getConfig();
  const aiBox=node("div","","form");
@@ -570,7 +570,6 @@ function settings(){
  aiBox.append(node("p","در حالت پیش‌فرض، متن خبرها در وب‌ویو مخفی به فارسی ترجمه می‌شود. این حالت نیازی به کلید API ندارد."));
 
  const engineSel=document.createElement("select");
- engineSel.style.cssText="display:block;width:100%;border:1px solid var(--line);padding:8px;border-radius:6px;margin-top:3px;background:white";
  for(const [val,label] of [
   ["hidden","وب‌ویو مخفی کروم + Google Translate (پیشنهادی، رایگان)"],
   ["google","Google Translate مستقیم (سریع و رایگان)"],

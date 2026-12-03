@@ -4,7 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#172720"><title>خبربین</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="glass.css">
+<script src="appearance.js" defer></script>
 <script src="catalog.js" defer></script>
 <script src="editorial_sources.js" defer></script>
 <script src="editorial.js" defer></script>
@@ -18,15 +19,16 @@
 <body>
 <header class="masthead">
  <div class="frame bar">
-  <button id="home"><span aria-hidden="true">≡</span>خبربین</button>
+  <button id="home"><span aria-hidden="true"></span>خبربین</button>
   <div class="masthead-actions">
    <button id="refresh" class="icon-button" aria-label="تازه‌سازی خوراک" title="تازه‌سازی">↻</button>
    <button id="settings" class="icon-button" aria-label="تنظیمات" title="تنظیمات">⚙</button>
   </div>
  </div>
+ <nav id="topics" aria-label="بخش‌ها"></nav>
 </header>
 <main class="frame"><section id="feed">
-  <nav id="topics" aria-label="بخش‌ها"></nav><div id="pull" role="status" hidden></div>
+  <div id="pull" role="status" hidden></div>
   <h1 id="topic-title"></h1><nav id="region-filter" aria-label="منطقهٔ خبر" hidden></nav><div id="cards" aria-live="polite"></div><div id="more"></div>
 </section><section id="panel" hidden></section></main>
 <nav class="bottom" aria-label="ناوبری اصلی">
