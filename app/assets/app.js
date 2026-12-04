@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const number=new Intl.NumberFormat("fa-IR");
 const dates=new Intl.DateTimeFormat("fa-IR",{year:"numeric",month:"short",day:"numeric",timeZone:"Asia/Tehran"});
 let topic="science", activeRegion="", panel="", epoch=0, gallery=null, before=0, panelBack=null;
-let busy=false, feedPager=null;
+let busy=false, feedPager=null, currentFeedItems=[];
 const cache=new Map(), favoriteCache=new Map();
 const backend=new window.KhabarbinBackend(catalog);
 const isDemo=()=>localStorage.getItem("mode")==="demo"||!window.NativeNews;
@@ -27,6 +27,46 @@ function storyLink(text,open,cls){
  link.href="#story";
  link.onclick=event=>{event.preventDefault();open();};
  return link;
+}
+
+function collectCachedItems(){
+ const out=[];
+ for(const entry of cache.values()){
+  if(entry&&entry.result&&Array.isArray(entry.result.items)){
+   for(const it of entry.result.items)out.push({item:it,category:it.category||""});
+  }
+ }
+ for(const entry of favoriteCache.values()){
+  if(entry&&Array.isArray(entry.articles)){
+   for(const it of entry.articles)out.push({item:it,category:it.category||""});
+  }
+ }
+ if(isDemo()&&typeof archive==="object"&&archive){
+  for(const [cat,it] of Object.entries(archive)){
+   if(it)out.push({item:it,category:cat});
+  }
+ }
+ return out;
+}
+
+function syncSmartNotifications(){
+ if(!window.NativeNews||typeof window.NativeNews.syncNotificationContext!=="function")return;
+ try{
+  const feeds=[];
+  const seen=new Set();
+  const group=catalog[topic];
+  const ordered=[...(group?group.sources:[]),...Object.values(catalog).flatMap(g=>g.sources)];
+  for(const s of ordered){
+   if(!s||!s.feed||seen.has(s.feed))continue;
+   seen.add(s.feed);
+   feeds.push({url:s.feed,domain:s.domain,source:s.name||s.domain});
+   if(feeds.length>=8)break;
+  }
+  window.NativeNews.syncNotificationContext(JSON.stringify({
+   feeds,
+   keywords:savedTags()
+  }));
+ }catch(_){}
 }
 
 function showPanel(kind,back=()=>showPanel("")){
@@ -317,11 +357,73 @@ function storyGallery(item){
  controls.append(prev,counter,next);wrap.append(controls);return wrap;
 }
 
-function renderStoryView(article,item,loaderFn){
+function renderStoryView(article,item,loaderFn,itemCategory=""){
  const title=node("h1",item.title||"در حال دریافت خبر…"),original=originalLine(item);
- const info=node("div"), pics=node("div"), body=node("div","","story");
- article.append(title,original,info,pics,body);
+ const info=node("div"), tools=node("div","","story-tools"), pics=node("div"), body=node("div","","story");
+ const relatedBox=node("section","","related-news");
+ relatedBox.hidden=true;
+ let currentStory={...item};
+
+ const audioBtn=btn("🔊 شنیدن خبر",()=>{
+  if(!window.KhabarbinRadio)return;
+  if(window.KhabarbinRadio.isPlaying()&&window.KhabarbinRadio.getMode()==="article"){
+   window.KhabarbinRadio.stop();
+  }else{
+   window.KhabarbinRadio.playArticle(currentStory);
+  }
+ },"story-audio-btn");
+ audioBtn.setAttribute("aria-pressed","false");
+ tools.append(audioBtn);
+
+ article.append(title,original,info,tools,pics,body,relatedBox);
+
+ function renderRelated(target){
+  if(!window.KhabarbinRelated)return;
+  const matches=window.KhabarbinRelated.findRelated(target,itemCategory||target.category||topic,{
+   limit:4,
+   extraItems:collectCachedItems()
+  });
+  if(!matches.length){
+   relatedBox.hidden=true;
+   relatedBox.replaceChildren();
+   return;
+  }
+  const heading=node("h2","اخبار مشابه");
+  const list=node("div","","related-list");
+  for(const match of matches){
+   const rel=match.item;
+   const openRel=()=>{
+    if(match.category&&backend.hasCategory(match.category)&&rel.id&&!isDemo()){
+     openStory(match.category,rel);
+    }else if(rel.url&&!isDemo()){
+     openDetail(rel,()=>backend.openUrlStory(rel),match.category||topic);
+    }else{
+     openDetail(rel,null,match.category||topic);
+    }
+   };
+   const cardBtn=btn("",openRel,"related-card");
+   const top=node("div","","related-card-top");
+   const srcName=node("span",rel.source||rel.domain||"منبع خبر");
+   const badgeText=match.samePublisher
+    ? ("شباهت "+number.format(match.percent)+"٪")
+    : ("پوشش منبع دیگر · "+number.format(match.percent)+"٪");
+   const badge=node("span",badgeText,"related-badge");
+   top.append(srcName,badge);
+   const h=node("span",rel.title,"related-card-title");
+   cardBtn.append(top,h);
+   if(match.sharedTerms&&match.sharedTerms.length){
+    const terms=node("div","","related-terms");
+    for(const term of match.sharedTerms)terms.append(node("span","#"+term,"related-term"));
+    cardBtn.append(terms);
+   }
+   list.append(cardBtn);
+  }
+  relatedBox.hidden=false;
+  relatedBox.replaceChildren(heading,list);
+ }
+
  function renderHeader(result){
+  currentStory={...currentStory,...result};
   title.textContent=result.title;
   setOriginal(original,{title:result.title,originalTitle:item.originalTitle||result.originalTitle});
   info.replaceChildren(meta(result),editorialMeta({...item,...result}));
@@ -333,22 +435,24 @@ function renderStoryView(article,item,loaderFn){
   const labels={full:"ترجمهٔ متن کامل",excerpt:"ترجمهٔ گزیده",headline:"ترجمهٔ تیتر"};
   body.replaceChildren(node("span",labels[result.coverage]||labels.excerpt,"badge"),
    ...(result.body?.length?result.body:["متن خبر در دسترس نیست."]).map(p=>node("p",p)));
+  if(window.KhabarbinRelated)window.KhabarbinRelated.ingest([currentStory],itemCategory||topic);
+  renderRelated(currentStory);
  }
  if(!loaderFn){renderStory(item);return;}
  const load=()=>{body.replaceChildren(newsLoader(true));
   loaderFn().then(result=>{if(article.isConnected)renderStory(result);}).catch(e=>
    body.replaceChildren(node("p",e.message,"notice"),btn("تلاش دوباره",load)));};
- renderHeader(item);load();
+ renderHeader(item);renderRelated(item);load();
  if(item.url&&!item.originalTitle)void fillOriginals([[original,item]]);
 }
 function openStory(category,item){
- openDetail(item,isDemo()?null:()=>backend.story(category,item.id));
+ openDetail(item,isDemo()?null:()=>backend.story(category,item.id),category);
 }
-function openDetail(item,load){
+function openDetail(item,load,category=""){
  showPanel("story",restoreCurrentView());
  const article=node("article","","detail");
  $("panel").append(article);animateNews(article);
- renderStoryView(article,item,load);
+ renderStoryView(article,item,load,category);
 }
 function openSite(source){
  showPanel("site",restoreCurrentView());
@@ -366,7 +470,9 @@ function openSite(source){
     end.replaceChildren();return;
    }
    const items=[...await backend.browseSite(source)],reader=backend.archiveReader([source]);
+   if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(items,"");
    const more=pager(end,offset=>backend.extendedPage(items,offset,reader),result=>{
+    if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(result.items,"");
     const cards=appendCards(list,result.items,item=>card(item,null,()=>openDetail(item,()=>backend.openUrlStory(item)),false));
     void fillOriginals(cards.map((post,i)=>[post.querySelector(".original-title"),result.items[i]]));
    });
@@ -448,9 +554,12 @@ async function refresh(force=false){
  if(feedPager)feedPager.stop();
  $("more").replaceChildren();busy=force;$("refresh").disabled=force;$("pull").hidden=!force;
  if(force)$("pull").replaceChildren(demo?"آرشیو تازه شد":newsLoader(true));
+ if(window.KhabarbinLiveBar)void window.KhabarbinLiveBar.refresh(backend,force);
  try{
   if(demo){
    const sample=archive[section];
+   currentFeedItems=sample?[sample]:[];
+   if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(Object.values(archive),section);
    const cards=sample?[card(sample,section)]:[];
    feed.replaceChildren(...(cards.length?cards:[node("p","برای دیدن خبرهای این بخش، خوراک زنده را در تنظیمات فعال کنید.","notice")]));
    if(!panel)queueCardPhotos(cards);
@@ -461,13 +570,18 @@ async function refresh(force=false){
   if(!force&&!valid)feed.replaceChildren(newsLoader());
   const result=!force&&valid?cached.result:await backend.headlines(category,force);
   if(seq!==epoch)return;
+  currentFeedItems=[...result.items];
+  if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(result.items,category);
   const cards=result.items.map(item=>card(item,category));
   if(!panel)resetPhotoQueue();
   cache.set(cacheKey,{time:Date.now(),result});
   feed.replaceChildren(...cards);
   if(!panel)queueCardPhotos(cards);
   if(!cards.length)feed.append(node("p","فعلاً خبری در دسترس نیست.","notice"));
+  syncSmartNotifications();
   feedPager=pager($("more"),offset=>backend.headlines(category,false,offset),page=>{
+   currentFeedItems.push(...page.items);
+   if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(page.items,category);
    appendCards(feed,page.items,item=>card(item,category));
   },()=>seq===epoch);
   feedPager.start(result);
@@ -503,7 +617,10 @@ function openFavorites(force=false){
  function addTag(value){
   const tag=KhabarbinTags.tag(value);
   if(!tag){field.setCustomValidity("یک هشتگ تا ۶۰ نویسه وارد کنید.");field.reportValidity();return;}
-  if(!tags.includes(tag))localStorage.setItem(favoriteKey,JSON.stringify([...tags,tag]));
+  if(!tags.includes(tag)){
+   localStorage.setItem(favoriteKey,JSON.stringify([...tags,tag]));
+   syncSmartNotifications();
+  }
   selectedTag=tag;openFavorites();
  }
  form.onsubmit=event=>{event.preventDefault();addTag(field.value);};
@@ -529,6 +646,7 @@ function openFavorites(force=false){
   const chip=node("span","","tag-with-remove"),remove=btn("×",()=>{
    localStorage.setItem(favoriteKey,JSON.stringify(tags.filter(value=>value!==tag)));
    if(selectedTag===tag)selectedTag="";
+   syncSmartNotifications();
    openFavorites();
   },"tag-remove");
   remove.setAttribute("aria-label","حذف "+label(tag));
@@ -565,16 +683,113 @@ function openFavorites(force=false){
   }
   return backend.extendedPage(articles,offset,reader);
  },result=>{
+  if(window.KhabarbinRelated)window.KhabarbinRelated.ingest(result.items,"");
   appendCards(list,result.items,item=>card(item,item.category));
   if(!articles.length)status.textContent="هنوز خبری برای این هشتگ‌ها پیدا نشد.";
  });
  more.start();
 }
 
+function smartNotificationSettings(){
+ const box=node("section","","form");
+ box.append(node("h2","نوتیفیکیشن هوشمند"));
+ box.append(node("p","بررسی دوره‌ای و سبک در پس‌زمینهٔ اندروید؛ خبرهای مرتبط با هشتگ‌های شما در اولویت اعلان قرار می‌گیرند."));
+ const status=node("p");status.setAttribute("role","status");
+
+ if(!window.NativeNews||typeof window.NativeNews.getNotificationConfig!=="function"){
+  status.textContent="نوتیفیکیشن هوشمند پس از نصب نسخهٔ اندروید در دسترس است.";
+  box.append(status);
+  return box;
+ }
+
+ let cfg={enabled:false,intervalMin:60,quietHours:true,permissionGranted:true};
+ try{cfg=JSON.parse(window.NativeNews.getNotificationConfig()||"{}");}catch(_){}
+
+ const enLabel=node("label","","switch-row");
+ const enCheck=document.createElement("input");enCheck.type="checkbox";enCheck.checked=Boolean(cfg.enabled);
+ enLabel.append(enCheck,node("span","فعال‌سازی اعلان هوشمند خبرها"));
+
+ const quietLabel=node("label","","switch-row");
+ const quietCheck=document.createElement("input");quietCheck.type="checkbox";quietCheck.checked=cfg.quietHours!==false;
+ quietLabel.append(quietCheck,node("span","ساعات سکوت شبانه (۲۳ تا ۷ صبح)"));
+
+ const intSel=document.createElement("select");
+ for(const [min,lbl] of [[30,"هر ۳۰ دقیقه"],[60,"هر ۱ ساعت (پیشنهادی)"],[120,"هر ۲ ساعت"],[240,"هر ۴ ساعت"],[360,"هر ۶ ساعت"]]){
+  const o=document.createElement("option");o.value=String(min);o.textContent=lbl;
+  if(Number(cfg.intervalMin||60)===min)o.selected=true;
+  intSel.append(o);
+ }
+ const intLabel=node("label","فاصلهٔ بررسی پس‌زمینه");intLabel.append(intSel);
+
+ const applyNotify=()=>{
+  syncSmartNotifications();
+  window.NativeNews.setNotificationConfig(JSON.stringify({
+   enabled:enCheck.checked,
+   intervalMin:parseInt(intSel.value,10)||60,
+   quietHours:quietCheck.checked
+  }));
+  status.textContent=enCheck.checked
+   ?"نوتیفیکیشن هوشمند زمان‌بندی شد."
+   :"نوتیفیکیشن هوشمند غیرفعال شد.";
+ };
+
+ window._onNotifyPermResult=granted=>{
+  status.textContent=granted
+   ?"مجوز اعلان تایید شد و بررسی هوشمند فعال است."
+   :"مجوز نمایش اعلان در اندروید رد شد.";
+ };
+
+ const actions=node("div","","refs");
+ actions.append(
+  btn("ذخیره تنظیمات اعلان",applyNotify,"primary"),
+  btn("ارسال اعلان آزمایشی",()=>{
+   applyNotify();
+   if(typeof window.NativeNews.testSmartNotification==="function"){
+    window.NativeNews.testSmartNotification();
+    status.textContent="اعلان آزمایشی ارسال شد.";
+   }
+  })
+ );
+ box.append(enLabel,quietLabel,intLabel,actions,status);
+ return box;
+}
+
+function liveBarSettings(){
+ const box=node("section","","form");
+ box.append(node("h2","نوار زندهٔ آب‌وهوا و بازار"));
+ box.append(node("p","نمایش آب‌وهوا، تتر، بیت‌کوین و انس طلا بدون نیاز به کلید API یا ثبت‌نام."));
+ if(!window.KhabarbinLiveBar)return box;
+
+ const enLabel=node("label","","switch-row");
+ const enCheck=document.createElement("input");enCheck.type="checkbox";enCheck.checked=window.KhabarbinLiveBar.isEnabled();
+ enLabel.append(enCheck,node("span","نمایش نوار زنده در بالای فید"));
+
+ const citySel=document.createElement("select");
+ const currentCity=window.KhabarbinLiveBar.getCity().id;
+ for(const c of window.KhabarbinLiveBar.CITIES){
+  const o=document.createElement("option");o.value=c.id;o.textContent=c.name;
+  if(c.id===currentCity)o.selected=true;
+  citySel.append(o);
+ }
+ const cityLabel=node("label","شهر پیش‌فرض آب‌وهوا");cityLabel.append(citySel);
+
+ const feedback=node("p");feedback.setAttribute("role","status");
+ const actions=node("div","","refs");
+ actions.append(btn("ذخیره نوار زنده",()=>{
+  window.KhabarbinLiveBar.setEnabled(enCheck.checked);
+  window.KhabarbinLiveBar.setCity(citySel.value);
+  void window.KhabarbinLiveBar.refresh(backend,true);
+  feedback.textContent="تنظیمات نوار زنده ذخیره شد.";
+ },"primary"));
+
+ box.append(enLabel,cityLabel,actions,feedback);
+ return box;
+}
+
 function settings(){
  showPanel("settings",restoreCurrentView());
  const panelEl=$("panel");
- panelEl.append(node("h1","تنظیمات برنامه"),appearanceSettings());
+ panelEl.append(node("h1","تنظیمات برنامه"),appearanceSettings(),smartNotificationSettings(),liveBarSettings());
 
  const cfg=backend.translator.getConfig();
  const aiBox=node("div","","form");
@@ -672,6 +887,14 @@ function directory(){
 $("home").onclick=$("feedlink").onclick=()=>{showPanel("");window.scrollTo(0,0);};
 $("settings").onclick=settings;$("directory").onclick=directory;$("refresh").onclick=()=>panel==="tags"?openFavorites(true):refresh(true);
 $("favorites").onclick=()=>openFavorites();
+$("radio-toggle").onclick=()=>{
+ if(!window.KhabarbinRadio)return;
+ if(window.KhabarbinRadio.isPlaying()){
+  window.KhabarbinRadio.stop();
+ }else{
+  window.KhabarbinRadio.playFeed(currentFeedItems,catalog[topic]?.label||"خبربین");
+ }
+};
 for(const [id,group] of Object.entries(catalog)){
  const b=btn(group.label,()=>{topic=id;refresh();});b.dataset.id=id;$("topics").append(b);
 }
@@ -680,7 +903,7 @@ for(const [id,label] of [["","همهٔ مناطق"],...Object.entries(newsRegion
  filter.dataset.region=id;$("region-filter").append(filter);
 }
 let pull=null,swipe;
-window.addEventListener("touchstart",e=>{if(!panel&&!gallery&&window.scrollY===0&&!busy&&e.touches.length===1&&!e.target.closest("#topics,#region-filter,.bottom")){
+window.addEventListener("touchstart",e=>{if(!panel&&!gallery&&window.scrollY===0&&!busy&&e.touches.length===1&&!e.target.closest("#topics,#region-filter,#live-strip,.bottom,#radio-bar")){
  const p=e.touches[0];pull={x:p.clientX,y:p.clientY,ready:false};
 }},{passive:true});
 window.addEventListener("touchmove",e=>{

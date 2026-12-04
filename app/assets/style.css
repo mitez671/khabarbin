@@ -112,3 +112,47 @@ body.viewing{overflow:hidden}
 .detail .editorial-meta{margin-bottom:10px}
 .directory-subtitle{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 .directory li button{flex:none;align-self:center}
+
+/* Live Weather & Market Strip */
+#live-strip{margin:8px 0 10px}
+.live-strip-row{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 1px}
+.live-strip-row::-webkit-scrollbar{display:none}
+.live-pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;font-size:12px;padding:5px 10px;border-radius:20px;border:1px solid var(--line);background:var(--white);color:var(--ink)}
+.live-pill-label{color:var(--muted);font-weight:600}
+.live-pill-value{font-weight:800;color:var(--ink)}
+.live-pill-change{font-size:11px;font-weight:700;padding:1px 5px;border-radius:10px}
+.live-pill-change.up{color:#0f6d3f;background:#dcf5e7}
+.live-pill-change.down{color:#a82424;background:#fde5e5}
+.live-refresh{min-width:32px;justify-content:center;font-weight:700}
+.city-picker{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--white)}
+.city-picker button{font-size:12px;padding:4px 10px;border-radius:18px}
+.city-picker button[aria-pressed=true]{background:var(--nav);color:white;border-color:var(--nav)}
+
+/* Khabarbin Radio Player & Story Audio Button */
+.story-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 12px}
+.story-audio-btn{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:750;padding:6px 12px;border-radius:20px;background:var(--mint);color:var(--link);border:1px solid var(--line)}
+.story-audio-btn[aria-pressed=true]{background:var(--nav);color:white;border-color:var(--nav)}
+#radio-bar{position:fixed;inset:auto 10px 72px;z-index:5;max-width:660px;margin-inline:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:16px;border:1px solid var(--line);background:var(--white);box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.radio-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.radio-label{font-size:11px;font-weight:700;color:var(--link)}
+.radio-title{font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radio-controls{display:flex;align-items:center;gap:4px;flex:none}
+.radio-btn{min-width:34px;min-height:34px;padding:0 6px;border-radius:50%;font-size:14px;display:grid;place-content:center;border:1px solid var(--line);background:transparent}
+.radio-btn:disabled{opacity:.35;cursor:default}
+.radio-main{background:var(--nav);color:white;border-color:var(--nav)}
+.radio-speed{border-radius:14px;font-size:11px;font-weight:750;padding:0 8px}
+
+/* Offline Related News Section inside Story View */
+.related-news{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+.related-news h2{font-size:16px;font-weight:800;margin-bottom:10px;color:var(--nav)}
+.related-list{display:grid;gap:9px}
+.related-card{display:block;width:100%;text-align:start;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--white)}
+.related-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.related-card-title{display:block;font-size:14px;font-weight:750;line-height:1.55;color:var(--ink)}
+.related-badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:12px;background:var(--mint);color:var(--link);white-space:nowrap}
+.related-terms{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.related-term{font-size:11px;color:var(--muted);background:var(--paper);padding:1px 7px;border-radius:10px}
+
+/* Settings Switches */
+.switch-row{display:flex!important;align-items:center;gap:8px;cursor:pointer}
+.switch-row input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--nav);flex:none}

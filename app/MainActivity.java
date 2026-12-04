@@ -1,7 +1,22 @@
 package app.khabarbin;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -42,6 +57,10 @@ public final class MainActivity extends Activity {
     private static final Pattern CHARSET_PATTERN = Pattern.compile("charset\\s*=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
     private static final Pattern HOST_PATTERN = Pattern.compile("\\A[a-zA-Z0-9.-]+\\z");
 
+    private static final String NOTIFY_PREFS = "khabarbin_notify";
+    private static final String NOTIFY_CHANNEL_ID = "khabarbin_smart_news";
+    private static final int NOTIFY_JOB_ID = 7101;
+    private static final int REQ_POST_NOTIFICATIONS = 42;
     private static final String DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
     private static final String STUDIO_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String VERTEX_BASE = "https://aiplatform.googleapis.com/v1beta1/publishers/google/models/";
@@ -66,6 +85,12 @@ public final class MainActivity extends Activity {
     private File logoDir;
     private volatile boolean closed;
     private boolean loading;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady;
+    private volatile boolean ttsPersian;
+    private String pendingTtsText;
+    private String pendingTtsId;
+    private float pendingTtsRate = 1.0f;
 
     private static final class HiddenJob {
         final int reqId;
@@ -88,6 +113,7 @@ public final class MainActivity extends Activity {
         logoDir = new File(getFilesDir(), "publisher_logos");
         newsCacheDir = new File(getCacheDir(), "news_cache");
         if (!newsCacheDir.exists()) newsCacheDir.mkdirs();
+        createNotificationChannel(this);
 
         int green = Color.rgb(23, 39, 32);
         getWindow().setStatusBarColor(green);
@@ -472,6 +498,237 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void save(String url) {
             runOnUiThread(() -> preparePhoto(url));
         }
+
+        @JavascriptInterface public String ttsSpeak(final String text, final String utteranceId, final float rate) {
+            JSONObject res = new JSONObject();
+            try {
+                final String clean = text == null ? "" : text.trim();
+                if (clean.isEmpty()) {
+                    res.put("ok", false);
+                    res.put("message", "متنی برای خواندن وجود ندارد.");
+                    return res.toString();
+                }
+                final float safeRate = Math.max(0.6f, Math.min(2.0f, rate <= 0f ? 1.0f : rate));
+                runOnUiThread(() -> startTtsSpeak(clean, utteranceId == null ? "kb" : utteranceId, safeRate));
+                res.put("ok", true);
+                res.put("persianAvailable", ttsPersian);
+            } catch (Exception e) {
+                try {
+                    res.put("ok", false);
+                    res.put("message", "خطا در راه‌اندازی پخش صوتی.");
+                } catch (Exception ignored) {}
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface public void ttsStop() {
+            runOnUiThread(() -> {
+                pendingTtsText = null;
+                pendingTtsId = null;
+                if (tts != null) {
+                    try { tts.stop(); } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface public boolean ttsIsSpeaking() {
+            try { return tts != null && tts.isSpeaking(); } catch (Exception ignored) { return false; }
+        }
+
+        @JavascriptInterface public String getNotificationConfig() {
+            SharedPreferences p = getSharedPreferences(NOTIFY_PREFS, MODE_PRIVATE);
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("enabled", p.getBoolean("enabled", false));
+                obj.put("intervalMin", p.getInt("interval_min", 60));
+                obj.put("quietHours", p.getBoolean("quiet_hours", true));
+                obj.put("permissionGranted", hasNotificationPermission(MainActivity.this));
+                obj.put("lastCheck", p.getLong("last_check", 0L));
+            } catch (Exception ignored) {}
+            return obj.toString();
+        }
+
+        @JavascriptInterface public void setNotificationConfig(final String configJson) {
+            runOnUiThread(() -> {
+                try {
+                    JSONObject cfg = new JSONObject(configJson == null ? "{}" : configJson);
+                    boolean enabled = cfg.optBoolean("enabled", false);
+                    int intervalMin = Math.max(15, Math.min(720, cfg.optInt("intervalMin", 60)));
+                    boolean quiet = cfg.optBoolean("quietHours", true);
+                    getSharedPreferences(NOTIFY_PREFS, MODE_PRIVATE).edit()
+                        .putBoolean("enabled", enabled)
+                        .putInt("interval_min", intervalMin)
+                        .putBoolean("quiet_hours", quiet)
+                        .apply();
+                    if (enabled && Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission(MainActivity.this)) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+                    }
+                    scheduleOrCancelJob(MainActivity.this, enabled, intervalMin);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface public void syncNotificationContext(final String payloadJson) {
+            if (payloadJson == null || payloadJson.trim().isEmpty()) return;
+            try {
+                JSONObject obj = new JSONObject(payloadJson);
+                JSONArray feeds = obj.optJSONArray("feeds");
+                JSONArray keywords = obj.optJSONArray("keywords");
+                SharedPreferences.Editor ed = getSharedPreferences(NOTIFY_PREFS, MODE_PRIVATE).edit();
+                if (feeds != null) ed.putString("feeds_json", feeds.toString());
+                if (keywords != null) ed.putString("keywords_json", keywords.toString());
+                ed.apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface public void testSmartNotification() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission(MainActivity.this)) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+                    toast("لطفاً مجوز نمایش اعلان را تایید کنید.");
+                    return;
+                }
+                postNotification(
+                    MainActivity.this,
+                    "نوتیفیکیشن هوشمند خبربین فعال است",
+                    "خبرهای تازه و مرتبط با هشتگ‌های شما به‌صورت خودکار در پس‌زمینه بررسی و اطلاع‌رسانی می‌شوند.",
+                    9101
+                );
+            });
+        }
+    }
+
+    private void startTtsSpeak(String text, String utteranceId, float rate) {
+        if (closed) return;
+        pendingTtsText = text;
+        pendingTtsId = utteranceId;
+        pendingTtsRate = rate;
+        if (tts == null) {
+            ttsReady = false;
+            tts = new TextToSpeech(getApplicationContext(), status -> {
+                if (closed) return;
+                if (status == TextToSpeech.SUCCESS && tts != null) {
+                    int r = tts.setLanguage(new Locale("fa", "IR"));
+                    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        r = tts.setLanguage(new Locale("fa"));
+                    }
+                    ttsPersian = (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED);
+                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String id) { deliverRadioEvent("start", id); }
+                        @Override public void onDone(String id) { deliverRadioEvent("done", id); }
+                        @Override public void onError(String id) { deliverRadioEvent("error", id); }
+                    });
+                    ttsReady = true;
+                    runOnUiThread(() -> {
+                        if (!closed && pendingTtsText != null) {
+                            String t = pendingTtsText;
+                            String u = pendingTtsId;
+                            float rt = pendingTtsRate;
+                            pendingTtsText = null;
+                            pendingTtsId = null;
+                            speakNow(t, u, rt);
+                        }
+                    });
+                } else {
+                    deliverRadioEvent("error", pendingTtsId);
+                    pendingTtsText = null;
+                    pendingTtsId = null;
+                }
+            });
+            return;
+        }
+        if (ttsReady) {
+            pendingTtsText = null;
+            pendingTtsId = null;
+            speakNow(text, utteranceId, rate);
+        }
+    }
+
+    private void speakNow(String text, String utteranceId, float rate) {
+        if (closed || tts == null) return;
+        try {
+            tts.setSpeechRate(rate);
+            Bundle params = new Bundle();
+            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
+        } catch (Exception e) {
+            deliverRadioEvent("error", utteranceId);
+        }
+    }
+
+    private void deliverRadioEvent(String type, String id) {
+        if (closed) return;
+        JSONObject ev = new JSONObject();
+        try {
+            ev.put("type", type);
+            ev.put("id", id == null ? "" : id);
+        } catch (Exception ignored) {}
+        final String json = ev.toString();
+        runOnUiThread(() -> {
+            if (!closed && web != null) {
+                web.evaluateJavascript("if(window._onRadioEvent)window._onRadioEvent(" + JSONObject.quote(json) + ")", null);
+            }
+        });
+    }
+
+    private static void createNotificationChannel(Context ctx) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel ch = new NotificationChannel(
+            NOTIFY_CHANNEL_ID,
+            "اعلان هوشمند خبرها",
+            NotificationManager.IMPORTANCE_DEFAULT
+        );
+        ch.setDescription("ارسال خودکار خبرهای مهم و مرتبط با هشتگ‌های انتخابی شما");
+        nm.createNotificationChannel(ch);
+    }
+
+    private static boolean hasNotificationPermission(Context ctx) {
+        if (Build.VERSION.SDK_INT < 33) return true;
+        return ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static void scheduleOrCancelJob(Context ctx, boolean enabled, int intervalMin) {
+        JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (js == null) return;
+        if (!enabled) {
+            js.cancel(NOTIFY_JOB_ID);
+            return;
+        }
+        long intervalMs = Math.max(15L, intervalMin) * 60_000L;
+        JobInfo info = new JobInfo.Builder(NOTIFY_JOB_ID, new ComponentName(ctx, NewsCheckJobService.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPeriodic(intervalMs)
+            .setPersisted(true)
+            .build();
+        js.schedule(info);
+    }
+
+    private static void postNotification(Context ctx, String title, String body, int notifyId) {
+        if (!hasNotificationPermission(ctx)) return;
+        createNotificationChannel(ctx);
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(
+            ctx,
+            notifyId,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        int icon = ctx.getApplicationInfo().icon;
+        if (icon == 0) icon = android.R.drawable.ic_dialog_info;
+        Notification n = new Notification.Builder(ctx, NOTIFY_CHANNEL_ID)
+            .setSmallIcon(icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new Notification.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build();
+        nm.notify(notifyId, n);
     }
 
     private JSONObject executeTranslate(String payloadJson) {
@@ -1098,12 +1355,26 @@ public final class MainActivity extends Activity {
         });
     }
 
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!closed && web != null) {
+                web.evaluateJavascript("if(window._onNotifyPermResult)window._onNotifyPermResult(" + granted + ")", null);
+            }
+        }
+    }
+
     @Override protected void onDestroy() {
         closed = true;
         if (hiddenTimeoutTask != null) mainHandler.removeCallbacks(hiddenTimeoutTask);
         if (hiddenSettleTask != null) mainHandler.removeCallbacks(hiddenSettleTask);
         hiddenQueue.clear();
         activeHiddenJob = null;
+        if (tts != null) {
+            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+        }
         if (isFinishing() && image != null) image.delete();
         pendingResponses.clear();
         netPool.shutdownNow();
@@ -1111,5 +1382,151 @@ public final class MainActivity extends Activity {
         if (hiddenWeb != null) hiddenWeb.destroy();
         web.destroy();
         super.onDestroy();
+    }
+
+    public static final class NewsCheckJobService extends JobService {
+        private static final Pattern ITEM_BLOCK = Pattern.compile("<(?:item|entry)\b[^>]*>(.*?)</(?:item|entry)>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+        private static final Pattern TITLE_TAG = Pattern.compile("<title[^>]*>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+        private static final Pattern LINK_TAG = Pattern.compile("<link[^>]*>(?:<!\[CDATA\[)?(https?://[^<\s]+)(?:\]\]>)?</link>|<link[^>]+href=["'](https?://[^"']+)["']", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+        private ExecutorService bg;
+
+        @Override public boolean onStartJob(final JobParameters params) {
+            final SharedPreferences prefs = getSharedPreferences(NOTIFY_PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean("enabled", false) || !hasNotificationPermission(this)) {
+                return false;
+            }
+            if (prefs.getBoolean("quiet_hours", true)) {
+                int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+                if (hour >= 23 || hour < 7) return false;
+            }
+            bg = Executors.newSingleThreadExecutor();
+            bg.execute(() -> {
+                try {
+                    runCheck(prefs);
+                } catch (Exception ignored) {
+                } finally {
+                    prefs.edit().putLong("last_check", System.currentTimeMillis()).apply();
+                    jobFinished(params, false);
+                }
+            });
+            return true;
+        }
+
+        @Override public boolean onStopJob(JobParameters params) {
+            if (bg != null) bg.shutdownNow();
+            return false;
+        }
+
+        private void runCheck(SharedPreferences prefs) {
+            String feedsRaw = prefs.getString("feeds_json", "[]");
+            String kwRaw = prefs.getString("keywords_json", "[]");
+            Set<String> seen = new LinkedHashSet<>();
+            try {
+                JSONArray sArr = new JSONArray(prefs.getString("seen_ids", "[]"));
+                for (int i = 0; i < sArr.length(); i++) seen.add(sArr.optString(i, ""));
+            } catch (Exception ignored) {}
+
+            List<String> keywords = new ArrayList<>();
+            try {
+                JSONArray kArr = new JSONArray(kwRaw);
+                for (int i = 0; i < kArr.length(); i++) {
+                    String k = kArr.optString(i, "").trim().toLowerCase(Locale.ROOT);
+                    if (k.length() >= 2) keywords.add(k);
+                }
+            } catch (Exception ignored) {}
+
+            JSONArray feeds;
+            try { feeds = new JSONArray(feedsRaw); } catch (Exception e) { feeds = new JSONArray(); }
+            if (feeds.length() == 0) return;
+
+            String bestTitle = null;
+            String bestSource = null;
+            String bestId = null;
+            String matchedKeyword = null;
+
+            int maxFeeds = Math.min(feeds.length(), 6);
+            long deadline = System.currentTimeMillis() + 14_000L;
+            for (int i = 0; i < maxFeeds && System.currentTimeMillis() < deadline; i++) {
+                JSONObject f = feeds.optJSONObject(i);
+                if (f == null) continue;
+                String url = f.optString("url", "");
+                String domain = f.optString("domain", "");
+                String sourceName = f.optString("source", domain);
+                if (url.isEmpty() || domain.isEmpty()) continue;
+
+                JSONObject res = fetchSingle(url, Collections.singletonList(domain.toLowerCase(Locale.ROOT)), deadline);
+                if (res == null) continue;
+                String xml = res.optString("body", "");
+                if (xml.isEmpty()) continue;
+
+                Matcher m = ITEM_BLOCK.matcher(xml);
+                int count = 0;
+                while (m.find() && count < 6) {
+                    count++;
+                    String block = m.group(1);
+                    Matcher tm = TITLE_TAG.matcher(block);
+                    if (!tm.find()) continue;
+                    String rawTitle = stripEntities(tm.group(1)).trim();
+                    if (rawTitle.length() < 12) continue;
+
+                    Matcher lm = LINK_TAG.matcher(block);
+                    String link = lm.find() ? (lm.group(1) != null ? lm.group(1) : lm.group(2)) : rawTitle;
+                    String hid = sha256Hex(link == null ? rawTitle : link).substring(0, 16);
+                    if (seen.contains(hid)) continue;
+
+                    String lower = rawTitle.toLowerCase(Locale.ROOT);
+                    String hit = null;
+                    for (String kw : keywords) {
+                        if (lower.contains(kw)) { hit = kw; break; }
+                    }
+                    if (hit != null) {
+                        bestTitle = rawTitle;
+                        bestSource = sourceName;
+                        bestId = hid;
+                        matchedKeyword = hit;
+                        break;
+                    }
+                    if (bestTitle == null) {
+                        bestTitle = rawTitle;
+                        bestSource = sourceName;
+                        bestId = hid;
+                    }
+                }
+                if (matchedKeyword != null) break;
+            }
+
+            if (bestTitle == null || bestId == null) return;
+
+            String displayTitle = bestTitle;
+            if (!bestTitle.matches(".*[\u0600-\u06FF].*")) {
+                try {
+                    String tr = googleTranslateSingle(bestTitle);
+                    if (tr != null && !tr.trim().isEmpty()) displayTitle = tr.trim();
+                } catch (Exception ignored) {}
+            }
+
+            String header = matchedKeyword != null
+                ? ("خبر مرتبط با #" + matchedKeyword + " · " + bestSource)
+                : ("خبر تازه از " + bestSource);
+            postNotification(this, header, displayTitle, 9200);
+
+            seen.add(bestId);
+            List<String> list = new ArrayList<>(seen);
+            if (list.size() > 120) list = list.subList(list.size() - 120, list.size());
+            JSONArray outSeen = new JSONArray();
+            for (String s : list) outSeen.put(s);
+            prefs.edit().putString("seen_ids", outSeen.toString()).apply();
+        }
+
+        private static String stripEntities(String s) {
+            if (s == null) return "";
+            return s.replaceAll("<[^>]+>", " ")
+                .replace("&amp;", "&")
+                .replace("&quot;", """)
+                .replace("&#39;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replaceAll("\s+", " ");
+        }
     }
 }

@@ -15,6 +15,9 @@
 <script src="publishers.js" defer></script>
 <script src="sourceprefs.js" defer></script>
 <script src="backend.js" defer></script>
+<script src="related.js" defer></script>
+<script src="livebar.js" defer></script>
+<script src="radio.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -22,6 +25,7 @@
  <div class="frame bar">
   <button id="home"><span aria-hidden="true"></span>خبربین</button>
   <div class="masthead-actions">
+   <button id="radio-toggle" class="icon-button" aria-label="رادیو خبربین" aria-pressed="false" title="رادیو خبربین (پخش تیترها)">▶</button>
    <button id="refresh" class="icon-button" aria-label="تازه‌سازی خوراک" title="تازه‌سازی">↻</button>
    <button id="settings" class="icon-button" aria-label="تنظیمات" title="تنظیمات">⚙</button>
   </div>
@@ -30,8 +34,12 @@
 </header>
 <main class="frame"><section id="feed">
   <div id="pull" role="status" hidden></div>
-  <h1 id="topic-title"></h1><nav id="region-filter" aria-label="منطقهٔ خبر" hidden></nav><div id="cards" aria-live="polite"></div><div id="more"></div>
+  <h1 id="topic-title"></h1>
+  <div id="live-strip" aria-label="آب‌وهوا و بازار زنده" hidden></div>
+  <nav id="region-filter" aria-label="منطقهٔ خبر" hidden></nav>
+  <div id="cards" aria-live="polite"></div><div id="more"></div>
 </section><section id="panel" hidden></section></main>
+<aside id="radio-bar" aria-label="پخش‌کننده رادیو خبربین" hidden></aside>
 <nav class="bottom" aria-label="ناوبری اصلی">
  <div class="bottom-inner">
   <button id="feedlink" aria-current="page"><span aria-hidden="true">▤</span>خبرها</button>
